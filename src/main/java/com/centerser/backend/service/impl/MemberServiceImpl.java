@@ -10,9 +10,11 @@ import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member.MemberAccountKind;
 import com.centerser.backend.entity.member.MemberStatus;
+import com.centerser.backend.entity.member.dto.MemberChainDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
+import com.centerser.backend.entity.public_config.PublicConfig;
 import com.centerser.backend.entity.viplevel.VipLevel;
 import com.centerser.backend.entity.viplevel.vo.VipLevelDetailVo;
 import com.centerser.backend.entity.user.User;
@@ -24,6 +26,7 @@ import com.centerser.backend.service.MemberCheckInLogService;
 import com.centerser.backend.service.MemberRechargeService;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawalService;
+import com.centerser.backend.service.PublicConfigService;
 import com.centerser.backend.service.UserService;
 import com.centerser.backend.service.VipLevelService;
 import com.centerser.backend.config.satoken.StpMemberUtil;
@@ -37,6 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -67,6 +71,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Autowired
     private VipLevelService vipLevelService;
+
+    @Autowired
+    private PublicConfigService publicConfigService;
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
@@ -515,6 +522,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         member.setNumberDeposits(0);
         member.setWithdrawalAmount(BigDecimal.ZERO);
         member.setNumberWithdrawals(0);
+        if (member.getReputation() == null) {
+            member.setReputation(100);
+        }
+        if (member.getCompletedTasks() == null) {
+            member.setCompletedTasks(0);
+        }
+        if (member.getComboCount() == null) {
+            member.setComboCount(0);
+        }
 
         // requireInviter=true：前台注册；requireInviter=false：后台创建（默认允许直接登录）
         member.setStatus(requireInviter ? MemberStatus.pending.getValue() : MemberStatus.normal.getValue());
@@ -714,12 +730,42 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Override
     public void fillVipLevelDetail(MemberDetailVo vo) {
-        if (vo == null || vo.getVipLevel() == null) {
+        if (vo == null) {
             return;
         }
-        VipLevel level = vipLevelService.getById(vo.getVipLevel());
-        if (level != null) {
-            vo.setVipLevelDetail(VipLevelConverter.INSTANCE.toDetailVo(level));
+        String tier = null;
+        if (vo.getVipLevel() != null) {
+            VipLevel level = vipLevelService.getById(vo.getVipLevel());
+            if (level != null) {
+                vo.setVipLevelDetail(VipLevelConverter.INSTANCE.toDetailVo(level));
+                tier = level.getTier();
+            }
+        }
+        // 无论 vipLevel 是否存在，始终写入任务进度默认值
+        fillTaskProgressForDetail(vo, tier);
+    }
+
+    @Override
+    public void fillTaskProgress(MemberDetailVo vo) {
+        if (vo == null) {
+            return;
+        }
+        String tier = (vo.getVipLevelDetail() != null) ? vo.getVipLevelDetail().getTier() : null;
+        fillTaskProgressForDetail(vo, tier);
+    }
+
+    private void fillTaskProgressForDetail(MemberDetailVo vo, String tier) {
+        PublicConfig config = publicConfigService.get();
+        long total = (config != null && tier != null) ? config.getTaskByTier(tier) : 0L;
+        vo.setTotalTasks(total);
+        int completed = (vo.getCompletedTasks() != null) ? vo.getCompletedTasks() : 0;
+        if (total > 0) {
+            BigDecimal pct = BigDecimal.valueOf(completed)
+                    .multiply(BigDecimal.valueOf(100))
+                    .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+            vo.setTaskProgressPercent(pct.toPlainString());
+        } else {
+            vo.setTaskProgressPercent("0.00");
         }
     }
 
@@ -748,6 +794,70 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> adminUpdateChain(Long memberId, MemberChainDto dto) {
+        if (memberId == null || dto == null) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setChain1(dto.getChain1());
+        patch.setChain1Amount(dto.getChain1Amount());
+        patch.setChain2(dto.getChain2());
+        patch.setChain2Amount(dto.getChain2Amount());
+        patch.setChain3(dto.getChain3());
+        patch.setChain3Amount(dto.getChain3Amount());
+        patch.setChainVersion(dto.getChainVersion());
+        patch.setUpdateAt(LocalDateTime.now());
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> adminUpdateComboCount(Long memberId, Integer comboCount) {
+        if (memberId == null || comboCount == null || comboCount < 0) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setComboCount(comboCount);
+        patch.setUpdateAt(LocalDateTime.now());
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> adminCancelChain(Long memberId) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+        LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
+        uw.eq(Member::getId, memberId);
+        uw.set(Member::getChain1, null);
+        uw.set(Member::getChain1Amount, null);
+        uw.set(Member::getChain2, null);
+        uw.set(Member::getChain2Amount, null);
+        uw.set(Member::getChain3, null);
+        uw.set(Member::getChain3Amount, null);
+        uw.set(Member::getComboCount, 0);
+        uw.set(Member::getChainVersion, null);
+        uw.set(Member::getUpdateAt, LocalDateTime.now());
+        return this.update(uw) ? Optional.empty() : Optional.of("取消失败");
+    }
+
     private void fillVipLevelDetailsForPage(List<MemberPageVo> records) {
         if (records == null || records.isEmpty()) {
             return;
@@ -759,18 +869,42 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             }
         }
         if (vipIds.isEmpty()) {
+            // 全部会员无 vipLevel，仍需写入任务进度默认值
+            for (MemberPageVo vo : records) {
+                vo.setTotalTasks(0L);
+                vo.setTaskProgressPercent("0.00");
+            }
             return;
         }
         List<VipLevel> levels = vipLevelService.listByIds(vipIds);
+        Map<Long, VipLevel> levelEntityMap = levels.stream().collect(Collectors.toMap(VipLevel::getId, Function.identity()));
         Map<Long, VipLevelDetailVo> detailMap = VipLevelConverter.INSTANCE.toDetailVoList(levels).stream()
                 .collect(Collectors.toMap(VipLevelDetailVo::getId, Function.identity()));
+
+        PublicConfig config = publicConfigService.get();
+
         for (MemberPageVo vo : records) {
             if (vo.getVipLevel() == null) {
+                vo.setTotalTasks(0L);
+                vo.setTaskProgressPercent("0.00");
                 continue;
             }
             VipLevelDetailVo detail = detailMap.get(vo.getVipLevel());
             if (detail != null) {
                 vo.setVipLevelDetail(detail);
+            }
+            VipLevel levelEntity = levelEntityMap.get(vo.getVipLevel());
+            String tier = (levelEntity != null) ? levelEntity.getTier() : null;
+            long total = (config != null && tier != null) ? config.getTaskByTier(tier) : 0L;
+            vo.setTotalTasks(total);
+            int completed = (vo.getCompletedTasks() != null) ? vo.getCompletedTasks() : 0;
+            if (total > 0) {
+                BigDecimal pct = BigDecimal.valueOf(completed)
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+                vo.setTaskProgressPercent(pct.toPlainString());
+            } else {
+                vo.setTaskProgressPercent("0.00");
             }
         }
     }

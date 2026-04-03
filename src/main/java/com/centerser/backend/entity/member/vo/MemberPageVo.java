@@ -79,4 +79,44 @@ public class MemberPageVo {
 
     @Schema(description = "归属代理登录名（系统用户 username）")
     private String agentUsername;
+
+    // ====================== 任务情况 ======================
+
+    @Schema(description = "信誉值（0-100，默认 100）")
+    private Integer reputation;
+
+    @Schema(description = "当前周期已完成任务数")
+    private Integer completedTasks;
+
+    @Schema(description = "当前等级对应的任务总数（从 PublicConfig 按 VipLevel.tier 计算，无档位时为 0）")
+    private Long totalTasks;
+
+    @Schema(description = "任务进度百分比（保留两位小数，无任务总数时为 0.00）")
+    private String taskProgressPercent;
+
+    // ====================== 连单信息 ======================
+
+    @Schema(description = "连单槽位 1 标识")
+    private String chain1;
+
+    @Schema(description = "连单槽位 1 金额")
+    private BigDecimal chain1Amount;
+
+    @Schema(description = "连单槽位 2 标识")
+    private String chain2;
+
+    @Schema(description = "连单槽位 2 金额")
+    private BigDecimal chain2Amount;
+
+    @Schema(description = "连单槽位 3 标识")
+    private String chain3;
+
+    @Schema(description = "连单槽位 3 金额")
+    private BigDecimal chain3Amount;
+
+    @Schema(description = "组合次数")
+    private Integer comboCount;
+
+    @Schema(description = "连单版本：new 新版 / old 旧版 / null 未设置")
+    private String chainVersion;
 }

@@ -6,7 +6,6 @@ import com.centerser.backend.entity.member.dto.SaveMemberDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
-import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
@@ -34,6 +33,23 @@ public interface MemberConverter {
     @Mapping(target = "ip", ignore = true)
     @Mapping(target = "createAt", ignore = true)
     @Mapping(target = "updateAt", ignore = true)
+    @Mapping(target = "rechargeNetwork", ignore = true)
+    @Mapping(target = "rechargeAddress", ignore = true)
+    @Mapping(target = "withdrawNetwork", ignore = true)
+    @Mapping(target = "withdrawAddress", ignore = true)
+    @Mapping(target = "withdrawCurrency", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "withdrawForbidden", ignore = true)
+    @Mapping(target = "reputation", ignore = true)
+    @Mapping(target = "completedTasks", ignore = true)
+    @Mapping(target = "chain1", ignore = true)
+    @Mapping(target = "chain1Amount", ignore = true)
+    @Mapping(target = "chain2", ignore = true)
+    @Mapping(target = "chain2Amount", ignore = true)
+    @Mapping(target = "chain3", ignore = true)
+    @Mapping(target = "chain3Amount", ignore = true)
+    @Mapping(target = "comboCount", ignore = true)
+    @Mapping(target = "chainVersion", ignore = true)
     Member toMember(SaveMemberDto dto);
 
     @Mapping(target = "id", ignore = true)
@@ -52,6 +68,25 @@ public interface MemberConverter {
     @Mapping(target = "accountKind", ignore = true)
     @Mapping(target = "createAt", ignore = true)
     @Mapping(target = "updateAt", ignore = true)
+    @Mapping(target = "tradePassword", ignore = true)
+    @Mapping(target = "rechargeNetwork", ignore = true)
+    @Mapping(target = "rechargeAddress", ignore = true)
+    @Mapping(target = "withdrawNetwork", ignore = true)
+    @Mapping(target = "withdrawAddress", ignore = true)
+    @Mapping(target = "withdrawCurrency", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "withdrawForbidden", ignore = true)
+    @Mapping(target = "agentUserId", ignore = true)
+    @Mapping(target = "reputation", ignore = true)
+    @Mapping(target = "completedTasks", ignore = true)
+    @Mapping(target = "chain1", ignore = true)
+    @Mapping(target = "chain1Amount", ignore = true)
+    @Mapping(target = "chain2", ignore = true)
+    @Mapping(target = "chain2Amount", ignore = true)
+    @Mapping(target = "chain3", ignore = true)
+    @Mapping(target = "chain3Amount", ignore = true)
+    @Mapping(target = "comboCount", ignore = true)
+    @Mapping(target = "chainVersion", ignore = true)
     Member toMember(MemberRegisterDto dto);
 
     @Mapping(target = "username", ignore = true)
@@ -69,11 +104,41 @@ public interface MemberConverter {
     @Mapping(target = "updateAt", ignore = true)
     @Mapping(target = "availableBalance", ignore = true)
     @Mapping(target = "frozenAmount", ignore = true)
+    @Mapping(target = "rechargeNetwork", ignore = true)
+    @Mapping(target = "rechargeAddress", ignore = true)
+    @Mapping(target = "withdrawNetwork", ignore = true)
+    @Mapping(target = "withdrawAddress", ignore = true)
+    @Mapping(target = "withdrawCurrency", ignore = true)
+    @Mapping(target = "withdrawForbidden", ignore = true)
+    @Mapping(target = "reputation", ignore = true)
+    @Mapping(target = "completedTasks", ignore = true)
+    @Mapping(target = "chain1", ignore = true)
+    @Mapping(target = "chain1Amount", ignore = true)
+    @Mapping(target = "chain2", ignore = true)
+    @Mapping(target = "chain2Amount", ignore = true)
+    @Mapping(target = "chain3", ignore = true)
+    @Mapping(target = "chain3Amount", ignore = true)
+    @Mapping(target = "comboCount", ignore = true)
+    @Mapping(target = "chainVersion", ignore = true)
     Member toMember(UpdateMemberDto dto);
 
+    @Mapping(target = "totalTasks", ignore = true)
+    @Mapping(target = "taskProgressPercent", ignore = true)
+    @Mapping(target = "loginLog", ignore = true)
+    @Mapping(target = "vipLevelDetail", ignore = true)
+    @Mapping(target = "agentUsername", ignore = true)
     MemberPageVo toPageVo(Member member);
 
     List<MemberPageVo> toPageVoList(List<Member> records);
 
+    @Mapping(target = "totalTasks", ignore = true)
+    @Mapping(target = "taskProgressPercent", ignore = true)
+    @Mapping(target = "vipLevelDetail", ignore = true)
+    @Mapping(target = "agentUsername", ignore = true)
+    @Mapping(target = "pendingWithdrawConfigRequestCount", ignore = true)
+    @Mapping(target = "pendingWithdrawConfigRequestNetwork", ignore = true)
+    @Mapping(target = "pendingWithdrawConfigRequestCurrency", ignore = true)
+    @Mapping(target = "pendingWithdrawConfigRequestAddress", ignore = true)
+    @Mapping(target = "pendingWithdrawConfigRequestCreateAt", ignore = true)
     MemberDetailVo toDetailVo(Member member);
 }

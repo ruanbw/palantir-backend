@@ -8,6 +8,8 @@ import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member.dto.AdminMemberRechargeAddressDto;
 import com.centerser.backend.entity.member.dto.AdminMemberWithdrawAddressDto;
 import com.centerser.backend.entity.member.dto.MemberBalanceAdjustDto;
+import com.centerser.backend.entity.member.dto.MemberChainDto;
+import com.centerser.backend.entity.member.dto.MemberComboCountDto;
 import com.centerser.backend.entity.member.dto.MemberGiftBalanceDto;
 import com.centerser.backend.entity.member.dto.SaveMemberDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
@@ -22,6 +24,7 @@ import jakarta.validation.Valid;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -263,5 +266,55 @@ public class MemberController {
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         return ApiResult.success("操作成功", vo);
+    }
+
+    @PostMapping("/{id}/chain")
+    @Operation(summary = "设置连单", description = "后台为指定会员设置连单槽位（1-3）及对应金额与版本")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台设置会员连单")
+    public ApiResult<MemberDetailVo> updateChain(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @RequestBody MemberChainDto dto) {
+        Optional<String> err = memberService.adminUpdateChain(id, dto);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("设置成功", vo);
+    }
+
+    @PutMapping("/{id}/combo-count")
+    @Operation(summary = "修改组合次数", description = "后台修改指定会员的连单组合执行次数")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台修改会员组合次数")
+    public ApiResult<MemberDetailVo> updateComboCount(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Valid @RequestBody MemberComboCountDto dto) {
+        Optional<String> err = memberService.adminUpdateComboCount(id, dto.getComboCount());
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("更新成功", vo);
+    }
+
+    @DeleteMapping("/{id}/chain")
+    @Operation(summary = "取消连单", description = "清空会员全部连单槽位、金额、版本及组合次数")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台取消会员连单")
+    public ApiResult<MemberDetailVo> cancelChain(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Optional<String> err = memberService.adminCancelChain(id);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("取消成功", vo);
     }
 }

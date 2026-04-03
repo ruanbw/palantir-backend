@@ -107,4 +107,63 @@ public class Member extends BaseEntity {
      */
     @TableField("agent_user_id")
     private Long agentUserId;
+
+    /**
+     * 信誉值（默认 100；范围 0-100）
+     */
+    private Integer reputation;
+
+    /**
+     * 当前周期已完成任务数
+     */
+    @TableField("completed_tasks")
+    private Integer completedTasks;
+
+    /**
+     * 连单槽位 1（第 N 单的单号/标识）
+     */
+    @TableField("chain1")
+    private String chain1;
+
+    /**
+     * 连单槽位 1 金额
+     */
+    @TableField("chain1_amount")
+    private BigDecimal chain1Amount;
+
+    /**
+     * 连单槽位 2
+     */
+    @TableField("chain2")
+    private String chain2;
+
+    /**
+     * 连单槽位 2 金额
+     */
+    @TableField("chain2_amount")
+    private BigDecimal chain2Amount;
+
+    /**
+     * 连单槽位 3
+     */
+    @TableField("chain3")
+    private String chain3;
+
+    /**
+     * 连单槽位 3 金额
+     */
+    @TableField("chain3_amount")
+    private BigDecimal chain3Amount;
+
+    /**
+     * 组合次数（连单要执行的重复规则次数）
+     */
+    @TableField("combo_count")
+    private Integer comboCount;
+
+    /**
+     * 连单版本：new 新版；old 旧版；null 未设置
+     */
+    @TableField("chain_version")
+    private String chainVersion;
 }

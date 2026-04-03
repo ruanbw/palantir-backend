@@ -3,6 +3,7 @@ package com.centerser.backend.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member.Member;
+import com.centerser.backend.entity.member.dto.MemberChainDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
@@ -129,4 +130,31 @@ public interface MemberService extends IService<Member> {
      * @return 受影响的会员行数
      */
     int endWithdrawGrabShift();
+
+    /**
+     * 后台设置/更新会员连单（槽位、金额、版本）。
+     *
+     * @return empty 表示成功，否则为错误原因
+     */
+    Optional<String> adminUpdateChain(Long memberId, MemberChainDto dto);
+
+    /**
+     * 后台修改会员组合次数。
+     *
+     * @return empty 表示成功，否则为错误原因
+     */
+    Optional<String> adminUpdateComboCount(Long memberId, Integer comboCount);
+
+    /**
+     * 后台取消会员连单：清空槽位、金额、版本、组合次数。
+     *
+     * @return empty 表示成功，否则为错误原因
+     */
+    Optional<String> adminCancelChain(Long memberId);
+
+    /**
+     * 填充任务进度相关字段（totalTasks、taskProgressPercent）到详情 VO。
+     * 需要先调用 fillVipLevelDetail 确保 vipLevelDetail 已填充。
+     */
+    void fillTaskProgress(MemberDetailVo vo);
 }

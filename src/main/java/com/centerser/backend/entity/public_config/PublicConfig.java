@@ -223,4 +223,23 @@ public class PublicConfig {
     @JsonAlias("termsHtml")
     @Schema(description = "条款")
     private String terms;
+
+    /**
+     * 根据档位键获取对应的任务总数（分母）。
+     * tier 取值：lv1/lv2/lv3/lv4/s1/s2/s3/s4；未匹配时返回 0。
+     */
+    public long getTaskByTier(String tier) {
+        if (tier == null) return 0;
+        return switch (tier) {
+            case "lv1" -> lv1Task;
+            case "lv2" -> lv2Task;
+            case "lv3" -> lv3Task;
+            case "lv4" -> lv4Task;
+            case "s1" -> s1Task;
+            case "s2" -> s2Task;
+            case "s3" -> s3Task;
+            case "s4" -> s4Task;
+            default -> 0;
+        };
+    }
 }
