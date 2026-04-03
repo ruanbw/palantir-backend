@@ -1,0 +1,52 @@
+server:
+  port: 18000
+spring:
+  # json 转换
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+  # MySQL数据源
+  datasource:
+    url: jdbc:mysql://localhost:3306/centerser_backend?useUnicode=true&characterEncoding=utf-8&serverTimezone=UTC
+    username: link1
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    # Redis配置
+    redis:
+      database: 0
+      host: localhost
+      port: 6379
+
+analysis:
+  mq:
+    # 单次批量最多拉取条数
+    batch-size: 50
+    # 批量消费接收超时时间（毫秒），未凑满 batchSize 也会返回已有消息
+    receive-timeout-millis: 3000
+    # 预取条数
+    prefetch-count: 100
+
+############## application config ##############
+application-config:
+  # 管理员账号、用户名
+  superadmin: admin
+  # 管理员角色
+  superAdminRoleCode: admin
+
+############## mybatis plus ##############
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.centerser.backend.entity
+  global-config:
+    db-config:
+      id-type: auto
+      table-prefix: t_
+  configuration:
+    # SQL 日志
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# 日志配置
+logging:
+  config: classpath:logback-spring.xml

@@ -1,0 +1,37 @@
+package com.centerser.backend.entity.member.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+/**
+ * 更新会员DTO
+ */
+@Data
+@Schema(description = "更新会员DTO")
+public class UpdateMemberDto {
+
+    @NotNull(message = "会员ID不能为空")
+    @Schema(description = "会员ID")
+    private Long id;
+
+    @Size(max = 32, message = "手机号长度不能超过32个字符")
+    @Schema(description = "手机号")
+    private String mobile;
+
+    @Schema(description = "密码，不为空时重置密码")
+    private String password;
+
+    @Schema(description = "交易密码，不为空时重置交易密码")
+    private String tradePassword;
+
+    @Schema(description = "VIP等级ID（t_vip_level.id）")
+    private Long vipLevel;
+
+    @Schema(description = "归属代理（系统用户ID）；传入则更新，不传则不改")
+    private Long agentUserId;
+
+    @Schema(description = "账号类型（test 测试 / formal 正式）；传入则更新，不传则不改")
+    private String accountKind;
+}

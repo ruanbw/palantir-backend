@@ -1,0 +1,267 @@
+package com.centerser.backend.controller;
+
+import com.centerser.backend.annotation.OperationLogAnnotation;
+import com.centerser.backend.converter.MemberConverter;
+import com.centerser.backend.entity.common.ApiResult;
+import com.centerser.backend.entity.common.Page;
+import com.centerser.backend.entity.member.Member;
+import com.centerser.backend.entity.member.dto.AdminMemberRechargeAddressDto;
+import com.centerser.backend.entity.member.dto.AdminMemberWithdrawAddressDto;
+import com.centerser.backend.entity.member.dto.MemberBalanceAdjustDto;
+import com.centerser.backend.entity.member.dto.MemberGiftBalanceDto;
+import com.centerser.backend.entity.member.dto.SaveMemberDto;
+import com.centerser.backend.entity.member.dto.UpdateMemberDto;
+import com.centerser.backend.entity.member.vo.MemberDetailVo;
+import com.centerser.backend.entity.member.vo.MemberPageVo;
+import com.centerser.backend.service.MemberService;
+import com.centerser.backend.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Optional;
+import java.time.LocalDate;
+
+/**
+ * 会员管理（后台）
+ */
+@RestController
+@RequestMapping("/members")
+@Tag(name = "会员管理", description = "会员管理相关接口")
+public class MemberController {
+
+    private final MemberService memberService;
+    private final UserService userService;
+
+    public MemberController(MemberService memberService, UserService userService) {
+        this.memberService = memberService;
+        this.userService = userService;
+    }
+
+    @GetMapping
+    @Operation(summary = "会员分页列表", description = "分页查询会员列表")
+    @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "分页查询会员列表")
+    public ApiResult<Page<MemberPageVo>> page(
+            @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
+            @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
+            @Schema(description = "用户名（模糊）") @RequestParam(name = "username", required = false) String username,
+            @Schema(description = "手机号（模糊）") @RequestParam(name = "mobile", required = false) String mobile,
+            @Schema(description = "VIP等级ID（t_vip_level.id）") @RequestParam(name = "vipLevel", required = false) Long vipLevel,
+            @Schema(description = "账号类型（test / formal）") @RequestParam(name = "accountKind", required = false) String accountKind
+    ) {
+        Page<MemberPageVo> pageVo = memberService.pageMember(current, size, username, mobile, vipLevel, accountKind);
+        return ApiResult.success(pageVo);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "会员详情", description = "根据ID查询会员详情")
+    @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "根据ID查询会员详情")
+    public ApiResult<MemberDetailVo> getById(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Member member = memberService.getById(id);
+        if (member == null) {
+            return ApiResult.error("会员不存在");
+        }
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(member);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success(vo);
+    }
+
+    @PostMapping
+    @Operation(summary = "创建会员", description = "后台创建会员；邀请人推广码可选")
+    @Transactional(rollbackFor = Exception.class)
+    @OperationLogAnnotation(module = "会员管理", type = "CREATE", description = "后台创建会员")
+    public ApiResult<MemberDetailVo> create(@Valid @RequestBody SaveMemberDto dto) {
+        if (memberService.isUsernameOccupiedByOther(null, dto.getUsername())) {
+            return ApiResult.error("用户名已存在");
+        }
+        if (StringUtils.isNotBlank(dto.getMobile()) && memberService.isMobileOccupiedByOther(null, dto.getMobile())) {
+            return ApiResult.error("手机号已被占用");
+        }
+        if (dto.getAgentUserId() != null && !userService.isValidAgentUserId(dto.getAgentUserId())) {
+            return ApiResult.error("归属代理无效或不可用");
+        }
+        Member member = MemberConverter.INSTANCE.toMember(dto);
+        if (StringUtils.isBlank(dto.getMobile())) {
+            member.setMobile(null);
+        }
+        Member created = memberService.createMember(member, false);
+        if (created == null) {
+            return ApiResult.error("创建失败");
+        }
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(created);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("创建成功", vo);
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "更新会员", description = "更新会员信息（不含是否允许登录，该项请用「切换允许登录」接口）；邀请人推广码不传则不改上级")
+    @Transactional(rollbackFor = Exception.class)
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "更新会员信息")
+    public ApiResult<MemberDetailVo> update(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Valid @RequestBody UpdateMemberDto dto) {
+        dto.setId(id);
+        Member existing = memberService.getById(id);
+        if (existing == null) {
+            return ApiResult.error("会员不存在");
+        }
+        if (!memberService.updateMember(dto)) {
+            return ApiResult.error("更新失败，请检查手机号是否冲突、归属代理是否有效");
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("更新成功", vo);
+    }
+
+    @PostMapping("/{id}/recharge-address")
+    @Operation(summary = "设置充值地址", description = "后台为指定会员设置充值网络与充值地址")
+    @Transactional(rollbackFor = Exception.class)
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台设置会员充值地址")
+    public ApiResult<MemberDetailVo> setRechargeAddress(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Valid @RequestBody AdminMemberRechargeAddressDto dto) {
+        Member existing = memberService.getById(id);
+        if (existing == null) {
+            return ApiResult.error("会员不存在");
+        }
+        Optional<String> err = memberService.adminUpdateRechargeAddress(
+                id,
+                dto.getRechargeNetwork() == null ? null : dto.getRechargeNetwork().trim(),
+                dto.getRechargeAddress() == null ? null : dto.getRechargeAddress().trim());
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("设置成功", vo);
+    }
+
+    @PostMapping("/{id}/withdraw-address")
+    @Operation(summary = "设置提现地址", description = "后台为指定会员设置提现网络、提现币种与提现地址")
+    @Transactional(rollbackFor = Exception.class)
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台设置会员提现地址")
+    public ApiResult<MemberDetailVo> setWithdrawAddress(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Valid @RequestBody AdminMemberWithdrawAddressDto dto) {
+        Member existing = memberService.getById(id);
+        if (existing == null) {
+            return ApiResult.error("会员不存在");
+        }
+        String wn = dto.getWithdrawNetwork() == null ? null : dto.getWithdrawNetwork().trim();
+        String wc = dto.getWithdrawCurrency() == null ? null : dto.getWithdrawCurrency().trim();
+        String wa = dto.getWithdrawAddress() == null ? null : dto.getWithdrawAddress().trim();
+        Optional<String> err = memberService.updateWithdrawConfig(id, wn, wc, wa);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("设置成功", vo);
+    }
+
+    @PostMapping("/{id}/balance-adjust")
+    @Operation(summary = "后台加扣款", description = "金额为正：写入充值管理并增加可用余额；金额为负：写入提现管理并扣减可用余额")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台会员余额加扣款")
+    public ApiResult<MemberDetailVo> balanceAdjust(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Valid @RequestBody MemberBalanceAdjustDto dto) {
+        Optional<String> err = memberService.adminAdjustBalance(id, dto.getAmount());
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("操作成功", vo);
+    }
+
+    @PostMapping("/{id}/gift-balance")
+    @Operation(summary = "后台赠送余额", description = "仅允许正数；增加可用余额并在充值记录中写入，类型为后台赠送")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台赠送会员余额")
+    public ApiResult<MemberDetailVo> giftBalance(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Valid @RequestBody MemberGiftBalanceDto dto) {
+        Optional<String> err = memberService.adminGiftBalance(id, dto.getAmount());
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("赠送成功", vo);
+    }
+
+    @PostMapping("/{id}/check-in")
+    @Operation(summary = "会员签到", description = "后台代签到；date 不传=当前时间，date 传入=指定日期（yyyy-MM-dd）")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台会员签到")
+    public ApiResult<MemberDetailVo> checkIn(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
+            @Schema(description = "签到日期（可选，yyyy-MM-dd）", example = "2026-04-02")
+            @RequestParam(name = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        Optional<String> err = memberService.checkIn(id, date);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("签到成功", vo);
+    }
+
+    @PostMapping("/{id}/login-allowed/toggle")
+    @Operation(summary = "切换允许登录", description = "在 pending（不可登录）与 normal（可登录）之间切换；切至 pending 时踢下线该会员前台会话")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "切换会员允许登录状态")
+    public ApiResult<MemberDetailVo> toggleLoginAllowed(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Optional<String> err = memberService.toggleLoginAllowed(id);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("操作成功", vo);
+    }
+
+    @PostMapping("/{id}/withdraw-forbidden/toggle")
+    @Operation(summary = "切换禁止提现", description = "在禁止/允许会员主动提现间切换；仅拦截前台提现，不影响后台加扣款")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "切换会员禁止提现状态")
+    public ApiResult<MemberDetailVo> toggleWithdrawForbidden(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Optional<String> err = memberService.toggleWithdrawForbidden(id);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("操作成功", vo);
+    }
+}

@@ -1,0 +1,777 @@
+package com.centerser.backend.service.impl;
+
+import com.centerser.backend.mapper.LoginLogMapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.centerser.backend.converter.MemberConverter;
+import com.centerser.backend.converter.VipLevelConverter;
+import com.centerser.backend.entity.common.Page;
+import com.centerser.backend.entity.member.Member;
+import com.centerser.backend.entity.member.MemberAccountKind;
+import com.centerser.backend.entity.member.MemberStatus;
+import com.centerser.backend.entity.member.dto.UpdateMemberDto;
+import com.centerser.backend.entity.member.vo.MemberDetailVo;
+import com.centerser.backend.entity.member.vo.MemberPageVo;
+import com.centerser.backend.entity.viplevel.VipLevel;
+import com.centerser.backend.entity.viplevel.vo.VipLevelDetailVo;
+import com.centerser.backend.entity.user.User;
+import com.centerser.backend.entity.member_recharge.MemberRecharge;
+import com.centerser.backend.entity.member_check_in_log.MemberCheckInLog;
+import com.centerser.backend.entity.withdrawal.MemberWithdrawal;
+import com.centerser.backend.mapper.MemberMapper;
+import com.centerser.backend.service.MemberCheckInLogService;
+import com.centerser.backend.service.MemberRechargeService;
+import com.centerser.backend.service.MemberService;
+import com.centerser.backend.service.MemberWithdrawalService;
+import com.centerser.backend.service.UserService;
+import com.centerser.backend.service.VipLevelService;
+import com.centerser.backend.config.satoken.StpMemberUtil;
+import com.centerser.backend.constant.RedisCacheKeys;
+import com.centerser.backend.utils.EncryptionUtil;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> implements MemberService {
+
+    @Autowired
+    private LoginLogMapper loginLogMapper;
+
+    @Autowired
+    private MemberRechargeService memberRechargeService;
+
+    @Autowired
+    private MemberWithdrawalService memberWithdrawalService;
+
+    @Autowired
+    private MemberCheckInLogService memberCheckInLogService;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private VipLevelService vipLevelService;
+
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
+
+    private static final String BACKEND_RECHARGE_TYPE = "后台充值";
+
+    /** 后台赠送余额对应充值记录类型 */
+    private static final String BACKEND_GIFT_RECHARGE_TYPE = "后台赠送";
+
+    private static final String BACKEND_WITHDRAW_TYPE = "后台扣款";
+
+    private static final String MEMBER_WITHDRAW_TYPE = "用户提现";
+
+    private static final String LEDGER_CURRENCY = "USD";
+
+    private static final String BACKEND_NETWORK_PLACEHOLDER = "后台";
+
+    private static final String BACKEND_ADDRESS_PLACEHOLDER = "-";
+
+    private static final String DEFAULT_TRADE_PASSWORD = "123456";
+
+    @Override
+    public Page<MemberPageVo> pageMember(Long current, Long size, String username, String mobile, Long vipLevel,
+            String accountKind) {
+        Page<Member> page = new Page<>(current, size);
+        QueryWrapper<Member> queryWrapper = new QueryWrapper<>();
+        queryWrapper.like(StringUtils.isNotBlank(username), "username", username);
+        queryWrapper.like(StringUtils.isNotBlank(mobile), "mobile", mobile);
+        queryWrapper.eq(vipLevel != null, "vip_level", vipLevel);
+        queryWrapper.eq(StringUtils.isNotBlank(accountKind), "account_kind", accountKind);
+        queryWrapper.orderByDesc("create_at");
+        Page<Member> result = this.page(page, queryWrapper);
+        List<MemberPageVo> records = MemberConverter.INSTANCE.toPageVoList(result.getRecords());
+
+        // 连表查询：对本页会员，按登录日志创建时间取最新一条（每人1条）
+        if (records != null && !records.isEmpty()) {
+            List<Long> memberIds = records.stream().map(MemberPageVo::getId).collect(Collectors.toList());
+            List<com.centerser.backend.entity.login_log.LoginLogEntity> latestLogs = loginLogMapper
+                    .selectLatestByMemberIds(memberIds);
+            Map<Long, com.centerser.backend.entity.login_log.LoginLogEntity> logMap = latestLogs.stream()
+                    .collect(Collectors.toMap(com.centerser.backend.entity.login_log.LoginLogEntity::getMemberId,
+                            Function.identity()));
+
+            for (MemberPageVo vo : records) {
+                com.centerser.backend.entity.login_log.LoginLogEntity log = logMap.get(vo.getId());
+                vo.setLoginLog(log);
+            }
+        }
+
+        fillAgentUsernamesForPage(records);
+        fillVipLevelDetailsForPage(records);
+
+        return new Page<>(records, result.getCurrent(), result.getSize(), result.getTotal());
+    }
+
+    @Override
+    public Member getByUsername(String username) {
+        if (StringUtils.isBlank(username)) {
+            return null;
+        }
+        return this.query().eq("username", username).one();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void recordLogin(Long memberId, String clientIp) {
+        if (memberId == null) {
+            return;
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setLastLoginAt(LocalDateTime.now());
+        if (StringUtils.isNotBlank(clientIp)) {
+            patch.setIp(StringUtils.left(clientIp, 64));
+        }
+        this.updateById(patch);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> checkIn(Long memberId) {
+        return checkIn(memberId, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> checkIn(Long memberId, LocalDate checkInDate) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate targetDate = (checkInDate == null) ? today : checkInDate;
+        if (targetDate.isAfter(today)) {
+            return Optional.of("签到日期不能晚于今天");
+        }
+
+        // 以日志表作为“是否已签到”的权威来源（并发下由唯一索引兜底）
+        boolean already = memberCheckInLogService.query()
+                .eq("member_id", memberId)
+                .eq("check_in_date", targetDate)
+                .one() != null;
+        if (already) {
+            return Optional.of("该日期已签到");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime checkInAt = (checkInDate == null) ? now : targetDate.atStartOfDay();
+
+        MemberCheckInLog log = new MemberCheckInLog();
+        log.setMemberId(memberId);
+        log.setCheckInDate(targetDate);
+        log.setCheckInAt(checkInAt);
+        log.setSource("admin");
+        log.setRemark(null);
+        log.setCreateAt(now);
+        log.setUpdateAt(now);
+
+        try {
+            if (!memberCheckInLogService.save(log)) {
+                return Optional.of("签到失败");
+            }
+        } catch (DuplicateKeyException ignore) {
+            // 唯一索引(member_id, check_in_date) 并发兜底
+            return Optional.of("该日期已签到");
+        }
+
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setCheckInAt(checkInAt);
+        return this.updateById(patch) ? Optional.empty() : Optional.of("签到失败");
+    }
+
+    @Override
+    public boolean isUsernameOccupiedByOther(Long excludeId, String username) {
+        if (StringUtils.isBlank(username)) {
+            return false;
+        }
+        return this.query().eq("username", username).ne(excludeId != null, "id", excludeId).one() != null;
+    }
+
+    @Override
+    public boolean isMobileOccupiedByOther(Long excludeId, String mobile) {
+        if (StringUtils.isBlank(mobile)) {
+            return false;
+        }
+        return this.query().eq("mobile", mobile).ne(excludeId != null, "id", excludeId).one() != null;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Member createMember(Member member, boolean requireInviter) {
+        if (member == null || isUsernameOccupiedByOther(null, member.getUsername())
+                || isMobileOccupiedByOther(null, member.getMobile())) {
+            return null;
+        }
+        if (StringUtils.isBlank(member.getMobile())) {
+            member.setMobile(null);
+        }
+
+        if (StringUtils.isNotBlank(member.getAccountKind()) && !MemberAccountKind.isValid(member.getAccountKind())) {
+            return null;
+        }
+
+        registerBefore(member);
+        applyDefaultsForCreate(member, requireInviter);
+
+        if (!this.save(member)) {
+            return null;
+        }
+        return member;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Boolean updateMember(UpdateMemberDto dto) {
+        if (dto == null || dto.getId() == null) {
+            return false;
+        }
+        Member existing = this.getById(dto.getId());
+        if (existing == null) {
+            return false;
+        }
+
+        if (dto.getMobile() != null) {
+            if (StringUtils.isBlank(dto.getMobile())) {
+                existing.setMobile(null);
+            } else {
+                if (isMobileOccupiedByOther(dto.getId(), dto.getMobile())) {
+                    return false;
+                }
+                existing.setMobile(dto.getMobile());
+            }
+        }
+
+        if (dto.getVipLevel() != null) {
+            existing.setVipLevel(dto.getVipLevel());
+        }
+
+        if (dto.getAccountKind() != null) {
+            if (StringUtils.isBlank(dto.getAccountKind())) {
+                existing.setAccountKind(MemberAccountKind.formal.getValue());
+            } else {
+                if (!MemberAccountKind.isValid(dto.getAccountKind())) {
+                    return false;
+                }
+                existing.setAccountKind(dto.getAccountKind());
+            }
+        }
+
+        if (dto.getAgentUserId() != null) {
+            if (!userService.isValidAgentUserId(dto.getAgentUserId())) {
+                return false;
+            }
+            existing.setAgentUserId(dto.getAgentUserId());
+        }
+
+        if (StringUtils.isNotBlank(dto.getPassword())) {
+            existing.setPassword(dto.getPassword());
+            registerBefore(existing);
+        }
+
+        if (StringUtils.isNotBlank(dto.getTradePassword())) {
+            existing.setTradePassword(dto.getTradePassword());
+            registerBefore(existing);
+        }
+
+        return this.updateById(existing);
+    }
+
+    private void registerBefore(Member member) {
+        if (member == null) {
+            return;
+        }
+        if (StringUtils.isNotBlank(member.getPassword())) {
+            member.setPassword(EncryptionUtil.encryptToSalt(member.getPassword()));
+        }
+        if (StringUtils.isNotBlank(member.getTradePassword())) {
+            member.setTradePassword(EncryptionUtil.encryptToSalt(member.getTradePassword()));
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> changeTradePassword(Long memberId, String oldTradePassword, String newTradePassword) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        if (StringUtils.isBlank(newTradePassword)) {
+            return Optional.of("新密码不能为空");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        // 未设置过交易密码：允许直接设置新密码（不校验旧密码）
+        if (StringUtils.isNotBlank(member.getTradePassword())) {
+            if (StringUtils.isBlank(oldTradePassword)) {
+                return Optional.of("旧密码不能为空");
+            }
+            if (oldTradePassword.equals(newTradePassword)) {
+                return Optional.of("新密码不能与旧密码相同");
+            }
+            boolean ok = EncryptionUtil.checkToSalt(oldTradePassword, member.getTradePassword());
+            if (!ok) {
+                return Optional.of("旧交易密码错误");
+            }
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setTradePassword(EncryptionUtil.encryptToSalt(newTradePassword));
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> changeLoginPassword(Long memberId, String oldPassword, String newPassword) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        if (StringUtils.isBlank(oldPassword) || StringUtils.isBlank(newPassword)) {
+            return Optional.of("旧密码与新密码不能为空");
+        }
+        if (oldPassword.equals(newPassword)) {
+            return Optional.of("新密码不能与旧密码相同");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        if (StringUtils.isBlank(member.getPassword())) {
+            return Optional.of("登录密码未设置");
+        }
+        boolean ok = EncryptionUtil.checkToSalt(oldPassword, member.getPassword());
+        if (!ok) {
+            return Optional.of("旧登录密码错误");
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setPassword(EncryptionUtil.encryptToSalt(newPassword));
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> updateWithdrawConfig(Long memberId, String withdrawNetwork, String withdrawCurrency,
+            String withdrawAddress) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        if (StringUtils.isBlank(withdrawNetwork) || StringUtils.isBlank(withdrawCurrency)
+                || StringUtils.isBlank(withdrawAddress)) {
+            return Optional.of("提现网络、提现币种和提现地址不能为空");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setWithdrawNetwork(withdrawNetwork.trim());
+        patch.setWithdrawCurrency(withdrawCurrency.trim());
+        patch.setWithdrawAddress(withdrawAddress.trim());
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> adminUpdateRechargeAddress(Long memberId, String rechargeNetwork,
+            String rechargeAddress) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        if (StringUtils.isBlank(rechargeNetwork) || StringUtils.isBlank(rechargeAddress)) {
+            return Optional.of("充值网络与充值地址不能为空");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setRechargeNetwork(rechargeNetwork.trim());
+        patch.setRechargeAddress(rechargeAddress.trim());
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> memberWithdraw(Long memberId, BigDecimal amount, String tradePassword) {
+        if (memberId == null || amount == null || StringUtils.isBlank(tradePassword)) {
+            return Optional.of("参数无效");
+        }
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return Optional.of("提现金额必须大于0");
+        }
+
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        if (Boolean.TRUE.equals(member.getWithdrawForbidden())) {
+            return Optional.of("暂时无法提现，请联系客服");
+        }
+        if (!isWithdrawGrabShiftOn()) {
+            return Optional.of("暂时无法提现，请联系客服");
+        }
+        if (StringUtils.isBlank(member.getTradePassword())) {
+            return Optional.of("交易密码未设置");
+        }
+        if (!EncryptionUtil.checkToSalt(tradePassword, member.getTradePassword())) {
+            return Optional.of("交易密码错误");
+        }
+        if (StringUtils.isBlank(member.getWithdrawNetwork()) || StringUtils.isBlank(member.getWithdrawCurrency())
+                || StringUtils.isBlank(member.getWithdrawAddress())) {
+            return Optional.of("请先设置提现网络、提现币种和提现地址");
+        }
+
+        BigDecimal avail = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
+        if (avail.compareTo(amount) < 0) {
+            return Optional.of("可用余额不足");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        MemberWithdrawal withdrawal = new MemberWithdrawal();
+        withdrawal.setMemberId(memberId);
+        withdrawal.setMemberUsername(member.getUsername());
+        withdrawal.setContact(member.getMobile());
+        withdrawal.setWithdrawNetwork(StringUtils.trim(member.getWithdrawNetwork()));
+        withdrawal.setWithdrawCurrency(StringUtils.trim(member.getWithdrawCurrency()));
+        withdrawal.setWithdrawAddress(StringUtils.trim(member.getWithdrawAddress()));
+        withdrawal.setAmount(amount);
+        withdrawal.setWithdrawType(MEMBER_WITHDRAW_TYPE);
+        withdrawal.setStatus("pending");
+        withdrawal.setWithdrawAt(now);
+        withdrawal.setCreateAt(now);
+        withdrawal.setUpdateAt(now);
+        if (member.getAgentUserId() != null) {
+            User agent = userService.findUser(member.getAgentUserId());
+            if (agent != null) {
+                withdrawal.setAgentUsername(agent.getUsername());
+            }
+        }
+        if (!memberWithdrawalService.save(withdrawal)) {
+            return Optional.of("提现记录保存失败");
+        }
+
+        LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
+        withdrawUw.eq(Member::getId, memberId);
+        withdrawUw.ge(Member::getAvailableBalance, amount);
+        // 发起提现：先冻结金额（审核通过再计入提现统计）
+        withdrawUw.setSql("available_balance = available_balance - " + amount.toPlainString());
+        withdrawUw.setSql("frozen_amount = frozen_amount + " + amount.toPlainString());
+        withdrawUw.set(Member::getUpdateAt, now);
+        if (!this.update(withdrawUw)) {
+            return Optional.of("可用余额不足或更新失败，请重试");
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * 创建会员前应用默认值
+     * @param member 会员
+     * @param requireInviter 前台注册还是后台创建 true:前台注册 false:后台创建
+     */
+    private void applyDefaultsForCreate(Member member, boolean requireInviter) {
+        if (member.getVipLevel() == null) {
+            member.setVipLevel(0L);
+        }
+        if (StringUtils.isBlank(member.getTradePassword())) {
+            member.setTradePassword(EncryptionUtil.encryptToSalt(DEFAULT_TRADE_PASSWORD));
+        }
+        if (member.getAvailableBalance() == null) {
+            member.setAvailableBalance(BigDecimal.ZERO);
+        }
+        if (member.getFrozenAmount() == null) {
+            member.setFrozenAmount(BigDecimal.ZERO);
+        }
+        member.setTaskCommission(BigDecimal.ZERO);
+        member.setDownlineCommission(BigDecimal.ZERO);
+        member.setDepositAmount(BigDecimal.ZERO);
+        member.setNumberDeposits(0);
+        member.setWithdrawalAmount(BigDecimal.ZERO);
+        member.setNumberWithdrawals(0);
+
+        // requireInviter=true：前台注册；requireInviter=false：后台创建（默认允许直接登录）
+        member.setStatus(requireInviter ? MemberStatus.pending.getValue() : MemberStatus.normal.getValue());
+
+        if (StringUtils.isBlank(member.getAccountKind())) {
+            member.setAccountKind(MemberAccountKind.formal.getValue());
+        }
+        if (member.getWithdrawForbidden() == null) {
+            member.setWithdrawForbidden(Boolean.FALSE);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> toggleLoginAllowed(Long memberId) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+        String s = existing.getStatus();
+        if (!MemberStatus.normal.getValue().equals(s) && !MemberStatus.pending.getValue().equals(s)) {
+            return Optional.of("会员状态异常，无法切换");
+        }
+        String next = MemberStatus.normal.getValue().equals(s)
+                ? MemberStatus.pending.getValue()
+                : MemberStatus.normal.getValue();
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setStatus(next);
+        patch.setUpdateAt(LocalDateTime.now());
+        if (!this.updateById(patch)) {
+            return Optional.of("更新失败");
+        }
+        if (MemberStatus.pending.getValue().equals(next)) {
+            StpMemberUtil.STP_MEMBER.kickout(memberId);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> toggleWithdrawForbidden(Long memberId) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+        boolean forbidden = Boolean.TRUE.equals(existing.getWithdrawForbidden());
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setWithdrawForbidden(!forbidden);
+        patch.setUpdateAt(LocalDateTime.now());
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    public void startWithdrawGrabShift() {
+        stringRedisTemplate.opsForValue().set(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON, Boolean.TRUE.toString());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int endWithdrawGrabShift() {
+        LocalDateTime now = LocalDateTime.now();
+        LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
+        uw.set(Member::getRechargeNetwork, null);
+        uw.set(Member::getRechargeAddress, null);
+        uw.set(Member::getUpdateAt, now);
+        int n = baseMapper.update(null, uw);
+        stringRedisTemplate.opsForValue().set(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON, Boolean.FALSE.toString());
+        return n;
+    }
+
+    private boolean isWithdrawGrabShiftOn() {
+        String v = stringRedisTemplate.opsForValue().get(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON);
+        return Boolean.parseBoolean(v);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> adminGiftBalance(Long memberId, BigDecimal amount) {
+        if (memberId == null || amount == null) {
+            return Optional.of("参数无效");
+        }
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return Optional.of("赠送金额必须为正数");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        return applyBackendRechargeIncrease(member, amount, BACKEND_GIFT_RECHARGE_TYPE);
+    }
+
+    /**
+     * 后台增加可用余额并写入充值记录（正数）
+     */
+    private Optional<String> applyBackendRechargeIncrease(Member member, BigDecimal delta, String rechargeType) {
+        Long memberId = member.getId();
+        LocalDateTime now = LocalDateTime.now();
+        MemberRecharge recharge = new MemberRecharge();
+        recharge.setMemberId(memberId);
+        recharge.setMemberUsername(member.getUsername());
+        recharge.setContact(member.getMobile());
+        recharge.setAmount(delta);
+        recharge.setCurrency(LEDGER_CURRENCY);
+        recharge.setRechargeType(rechargeType);
+        recharge.setRechargeAt(now);
+        recharge.setCreateAt(now);
+        recharge.setUpdateAt(now);
+        if (!memberRechargeService.save(recharge)) {
+            return Optional.of("充值记录保存失败");
+        }
+
+        LambdaUpdateWrapper<Member> rechargeUw = new LambdaUpdateWrapper<>();
+        rechargeUw.eq(Member::getId, memberId);
+        rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
+        rechargeUw.setSql("deposit_amount = deposit_amount + " + delta.toPlainString());
+        rechargeUw.setSql("number_deposits = number_deposits + 1");
+        rechargeUw.set(Member::getUpdateAt, now);
+        if (!this.update(rechargeUw)) {
+            return Optional.of("更新会员余额失败");
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<String> adminAdjustBalance(Long memberId, BigDecimal signedAmount) {
+        if (memberId == null || signedAmount == null) {
+            return Optional.of("参数无效");
+        }
+        if (signedAmount.compareTo(BigDecimal.ZERO) == 0) {
+            return Optional.of("变动金额不能为 0");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+
+        if (signedAmount.compareTo(BigDecimal.ZERO) > 0) {
+            return applyBackendRechargeIncrease(member, signedAmount, BACKEND_RECHARGE_TYPE);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        BigDecimal deduct = signedAmount.abs();
+        BigDecimal avail = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
+        if (avail.compareTo(deduct) < 0) {
+            return Optional.of("可用余额不足");
+        }
+
+        MemberWithdrawal withdrawal = new MemberWithdrawal();
+        withdrawal.setMemberId(memberId);
+        withdrawal.setMemberUsername(member.getUsername());
+        withdrawal.setContact(member.getMobile());
+        withdrawal.setWithdrawNetwork(BACKEND_NETWORK_PLACEHOLDER);
+        withdrawal.setWithdrawCurrency(LEDGER_CURRENCY);
+        withdrawal.setWithdrawAddress(BACKEND_ADDRESS_PLACEHOLDER);
+        withdrawal.setAmount(deduct);
+        withdrawal.setWithdrawType(BACKEND_WITHDRAW_TYPE);
+        withdrawal.setStatus("approved");
+        withdrawal.setWithdrawAt(now);
+        withdrawal.setCreateAt(now);
+        withdrawal.setUpdateAt(now);
+        if (!memberWithdrawalService.save(withdrawal)) {
+            return Optional.of("提现记录保存失败");
+        }
+
+        LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
+        withdrawUw.eq(Member::getId, memberId);
+        withdrawUw.ge(Member::getAvailableBalance, deduct);
+        withdrawUw.setSql("available_balance = available_balance - " + deduct.toPlainString());
+        withdrawUw.setSql("withdrawal_amount = withdrawal_amount + " + deduct.toPlainString());
+        withdrawUw.setSql("number_withdrawals = number_withdrawals + 1");
+        withdrawUw.set(Member::getUpdateAt, now);
+        if (!this.update(withdrawUw)) {
+            return Optional.of("可用余额不足或更新失败，请重试");
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void fillAgentUsername(MemberDetailVo vo) {
+        if (vo == null || vo.getAgentUserId() == null) {
+            return;
+        }
+        User u = userService.findUser(vo.getAgentUserId());
+        if (u != null) {
+            vo.setAgentUsername(u.getUsername());
+        }
+    }
+
+    @Override
+    public void fillVipLevelDetail(MemberDetailVo vo) {
+        if (vo == null || vo.getVipLevel() == null) {
+            return;
+        }
+        VipLevel level = vipLevelService.getById(vo.getVipLevel());
+        if (level != null) {
+            vo.setVipLevelDetail(VipLevelConverter.INSTANCE.toDetailVo(level));
+        }
+    }
+
+    private void fillAgentUsernamesForPage(List<MemberPageVo> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        Set<Long> ids = new HashSet<>();
+        for (MemberPageVo vo : records) {
+            if (vo.getAgentUserId() != null) {
+                ids.add(vo.getAgentUserId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<Long, User> userMap = userService.listByIds(ids).stream().collect(Collectors.toMap(User::getId, u -> u));
+        for (MemberPageVo vo : records) {
+            if (vo.getAgentUserId() == null) {
+                continue;
+            }
+            User u = userMap.get(vo.getAgentUserId());
+            if (u != null) {
+                vo.setAgentUsername(u.getUsername());
+            }
+        }
+    }
+
+    private void fillVipLevelDetailsForPage(List<MemberPageVo> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        Set<Long> vipIds = new HashSet<>();
+        for (MemberPageVo vo : records) {
+            if (vo.getVipLevel() != null) {
+                vipIds.add(vo.getVipLevel());
+            }
+        }
+        if (vipIds.isEmpty()) {
+            return;
+        }
+        List<VipLevel> levels = vipLevelService.listByIds(vipIds);
+        Map<Long, VipLevelDetailVo> detailMap = VipLevelConverter.INSTANCE.toDetailVoList(levels).stream()
+                .collect(Collectors.toMap(VipLevelDetailVo::getId, Function.identity()));
+        for (MemberPageVo vo : records) {
+            if (vo.getVipLevel() == null) {
+                continue;
+            }
+            VipLevelDetailVo detail = detailMap.get(vo.getVipLevel());
+            if (detail != null) {
+                vo.setVipLevelDetail(detail);
+            }
+        }
+    }
+}
