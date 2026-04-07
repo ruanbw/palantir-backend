@@ -17,7 +17,6 @@ import com.centerser.backend.entity.auth_login_request.AuthLoginRequest;
 import com.centerser.backend.entity.auth_login_request.AuthLoginRequestStatus;
 import com.centerser.backend.service.AuthLoginRequestService;
 import com.centerser.backend.service.UserService;
-import com.centerser.backend.service.UserPermissionCacheService;
 import com.centerser.backend.utils.EncryptionUtil;
 import com.centerser.backend.utils.IPUtil;
 import com.centerser.backend.sse.LoginRequestSseHub;
@@ -28,7 +27,7 @@ import java.util.UUID;
 
 /**
  * 认证策略
- * 
+ *
  * @author rbw
  * @since 2026-01-14
  */
@@ -36,18 +35,15 @@ import java.util.UUID;
 public class AuthStrategy {
 
     private final UserService userService;
-    private final UserPermissionCacheService userPermissionCacheService;
     private final AuthLoginRequestService authLoginRequestService;
     private final LoginRequestSseHub loginRequestSseHub;
 
     public AuthStrategy(
             UserService userService,
-            UserPermissionCacheService userPermissionCacheService,
             AuthLoginRequestService authLoginRequestService,
             LoginRequestSseHub loginRequestSseHub
     ) {
         this.userService = userService;
-        this.userPermissionCacheService = userPermissionCacheService;
         this.authLoginRequestService = authLoginRequestService;
         this.loginRequestSseHub = loginRequestSseHub;
     }
@@ -66,9 +62,6 @@ public class AuthStrategy {
      * 为指定系统用户签发后台 token（不做用户名密码校验）
      */
     public SigninSuccessVo issueTokenForUserId(Long userId) {
-        // 删除用户权限缓存
-        userPermissionCacheService.evictUserCache(userId);
-
         SigninSuccessVo response = login(userId);
 
         User sessionUser = userService.getById(userId);

@@ -1,6 +1,7 @@
 package com.centerser.backend.controller;
 
 import com.centerser.backend.annotation.OperationLogAnnotation;
+import com.centerser.backend.annotation.RequireAgentPermission;
 import com.centerser.backend.converter.MemberConverter;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
@@ -186,6 +187,7 @@ public class MemberController {
     @PostMapping("/{id}/balance-adjust")
     @Operation(summary = "后台加扣款", description = "金额为正：写入充值管理并增加可用余额；金额为负：写入提现管理并扣减可用余额")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台会员余额加扣款")
+    @RequireAgentPermission("member:balance:adjust")
     public ApiResult<MemberDetailVo> balanceAdjust(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody MemberBalanceAdjustDto dto) {
@@ -203,6 +205,7 @@ public class MemberController {
     @PostMapping("/{id}/gift-balance")
     @Operation(summary = "后台赠送余额", description = "仅允许正数；增加可用余额并在充值记录中写入，类型为后台赠送")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台赠送会员余额")
+    @RequireAgentPermission("member:balance:gift")
     public ApiResult<MemberDetailVo> giftBalance(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody MemberGiftBalanceDto dto) {
@@ -239,6 +242,7 @@ public class MemberController {
     @PostMapping("/{id}/login-allowed/toggle")
     @Operation(summary = "切换允许登录", description = "在 pending（不可登录）与 normal（可登录）之间切换；切至 pending 时踢下线该会员前台会话")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "切换会员允许登录状态")
+    @RequireAgentPermission("member:login:toggle")
     public ApiResult<MemberDetailVo> toggleLoginAllowed(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
         Optional<String> err = memberService.toggleLoginAllowed(id);
@@ -255,6 +259,7 @@ public class MemberController {
     @PostMapping("/{id}/withdraw-forbidden/toggle")
     @Operation(summary = "切换禁止提现", description = "在禁止/允许会员主动提现间切换；仅拦截前台提现，不影响后台加扣款")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "切换会员禁止提现状态")
+    @RequireAgentPermission("member:withdraw:toggle")
     public ApiResult<MemberDetailVo> toggleWithdrawForbidden(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
         Optional<String> err = memberService.toggleWithdrawForbidden(id);

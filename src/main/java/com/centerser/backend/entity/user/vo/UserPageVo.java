@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -24,6 +26,12 @@ public class UserPageVo {
      */
     @Schema(description = "用户ID")
     private Long id;
+
+    /**
+     * 用户名
+     */
+    @Schema(description = "用户名")
+    private String username;
 
     /**
      * 头像
@@ -72,4 +80,10 @@ public class UserPageVo {
      */
     @Schema(description = "更新时间")
     private LocalDateTime updateAt;
+
+    /**
+     * 权限码列表（代理用户使用）
+     */
+    @Schema(description = "权限码列表")
+    private List<String> permissionCodes;
 }

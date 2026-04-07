@@ -8,6 +8,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.List;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -69,8 +70,8 @@ public class UserVo {
     private LocalDateTime updateAt;
 
     /**
-     * 角色ID列表
+     * 权限码列表（代理用户使用）
      */
-    @Schema(description = "角色ID列表")
-    private List<Long> roleIds;
+    @Schema(description = "权限码列表")
+    private List<String> permissionCodes;
 }

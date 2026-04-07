@@ -34,12 +34,11 @@ public interface UserService extends IService<User> {
     User findUser(Long userId);
 
     /**
-     * 保存用户信息并绑定角色
+     * 保存用户信息
      * @param user 用户信息
-     * @param roleIds 角色ID列表
      * @return 是否保存成功
      */
-    Boolean saveUser(User user, List<Long> roleIds);
+    Boolean saveUser(User user);
 
     /**
      * 更新用户信息
@@ -49,12 +48,11 @@ public interface UserService extends IService<User> {
     Boolean updateUserProfile(User user);
 
     /**
-     * 更新用户信息并同步角色绑定
+     * 更新用户信息
      * @param user 用户信息
-     * @param roleIds 角色ID列表
      * @return 是否更新成功
      */
-    Boolean updateUser(User user, List<Long> roleIds);
+    Boolean updateUser(User user);
 
     /**
      * 删除用户信息
@@ -93,4 +91,12 @@ public interface UserService extends IService<User> {
      * @param password 密码
      */
     Boolean insertSimpleSignUp(String username, String password);
+
+    /**
+     * 更新用户权限
+     * @param userId 用户ID
+     * @param permissionCodes 权限码列表
+     * @return 是否更新成功
+     */
+    Boolean updateUserPermissions(Long userId, List<String> permissionCodes);
 }

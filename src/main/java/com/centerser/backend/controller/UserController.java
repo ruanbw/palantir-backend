@@ -10,16 +10,13 @@ import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.user.User;
 import com.centerser.backend.entity.user.UserType;
 import com.centerser.backend.entity.user.dto.SaveUserDto;
+import com.centerser.backend.entity.user.dto.UpdatePermissionsRequest;
 import com.centerser.backend.entity.user.dto.UpdateProfileDto;
 import com.centerser.backend.entity.user.dto.UpdateUserDto;
 import com.centerser.backend.entity.user.vo.UserInfoVo;
 import com.centerser.backend.entity.user.vo.UserPageVo;
-import com.centerser.backend.entity.user.vo.UserPermissionVo;
 import com.centerser.backend.entity.user.vo.UserVo;
 import com.centerser.backend.service.UserService;
-import com.centerser.backend.service.RoleService;
-import com.centerser.backend.service.UserPermissionCacheService;
-import com.centerser.backend.service.UserPermissionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,7 +28,7 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 用户管理接口
- * 
+ *
  * @author rbw
  * @since 2026-01-14
  */
@@ -42,19 +39,14 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
-    private final RoleService roleService;
-    private final UserPermissionCacheService userPermissionCacheService;
 
-    public UserController(UserService userService, RoleService roleService,
-            UserPermissionService userPermissionService, UserPermissionCacheService userPermissionCacheService) {
+    public UserController(UserService userService) {
         this.userService = userService;
-        this.roleService = roleService;
-        this.userPermissionCacheService = userPermissionCacheService;
     }
 
     /**
      * 用户列表
-     * 
+     *
      * @param current  当前页
      * @param size     每页大小
      * @param nickName 真实姓名
@@ -82,7 +74,7 @@ public class UserController {
 
     /**
      * 用户详情
-     * 
+     *
      * @param userId 用户ID
      * @return 用户信息
      */
@@ -98,16 +90,12 @@ public class UserController {
 
         UserVo response = UserConverter.INSTANCE.toUserVo(user);
 
-        List<Long> roleIds = roleService.listRoleIdsByUserId(user.getId());
-
-        response.setRoleIds(roleIds);
-
         return ApiResult.success(response);
     }
 
     /**
      * 创建用户
-     * 
+     *
      * @param dto 创建用户请求实体
      * @return 是否成功
      */
@@ -120,7 +108,7 @@ public class UserController {
             return ApiResult.error("用户已存在");
         }
         User user = UserConverter.INSTANCE.toUser(dto);
-        Boolean b = userService.saveUser(user, dto.getRoleIds());
+        Boolean b = userService.saveUser(user);
         if (!b) {
             return ApiResult.error("用户信息保存失败");
         }
@@ -129,7 +117,7 @@ public class UserController {
 
     /**
      * 更新用户
-     * 
+     *
      * @param dto 更新用户请求实体
      * @return 是否成功
      */
@@ -142,7 +130,7 @@ public class UserController {
             return ApiResult.error("用户信息不存在");
         }
         User user = UserConverter.INSTANCE.toUser(dto);
-        Boolean b = userService.updateUser(user, dto.getRoleIds());
+        Boolean b = userService.updateUser(user);
         if (!b) {
             return ApiResult.error("用户信息更新失败");
         }
@@ -151,7 +139,7 @@ public class UserController {
 
     /**
      * 删除用户
-     * 
+     *
      * @param userId 用户ID
      * @return 是否成功
      */
@@ -174,7 +162,7 @@ public class UserController {
 
     /**
      * 当前用户信息
-     * 
+     *
      * @return 当前用户信息
      */
     @Operation(summary = "当前用户信息", description = "获取当前登录用户的信息")
@@ -186,13 +174,12 @@ public class UserController {
             return ApiResult.error("用户信息不存在");
         }
         UserInfoVo response = UserConverter.INSTANCE.toUserInfoVo(user);
-        response.setRoles(roleService.listRoleCodesByUserId(userId));
         return ApiResult.success(response);
     }
 
     /**
      * 更新个人资料
-     * 
+     *
      * @param dto 更新个人资料请求实体
      * @return 是否成功
      */
@@ -214,16 +201,26 @@ public class UserController {
     }
 
     /**
-     * 获取用户权限
-     * 
-     * @return 用户权限信息
+     * 更新用户权限
+     *
+     * @param userId 用户ID
+     * @param dto 更新权限请求实体
+     * @return 是否成功
      */
-    @Operation(summary = "获取用户权限", description = "获取当前登录用户的权限代码和路由信息")
-    @GetMapping("/access")
-    public ApiResult<UserPermissionVo> access() {
-        Long userId = StpUtil.getLoginIdAsLong();
-        // 从缓存中获取用户权限信息，缓存未命中时自动查询数据库并写入缓存
-        UserPermissionVo response = userPermissionCacheService.getUserPermission(userId);
-        return ApiResult.success(response);
+    @Operation(summary = "更新用户权限", description = "更新指定用户的权限码列表（代理用户）")
+    @OperationLogAnnotation(module = "用户管理", type = "更新用户权限", description = "更新指定用户的权限码列表")
+    @PutMapping("{userId}/permissions")
+    public ApiResult<Void> updatePermissions(
+            @Schema(description = "用户ID") @PathVariable("userId") Long userId,
+            @RequestBody @Valid UpdatePermissionsRequest dto) {
+        User oldUser = userService.findUser(userId);
+        if (oldUser == null) {
+            return ApiResult.error("用户信息不存在");
+        }
+        Boolean b = userService.updateUserPermissions(userId, dto.getPermissionCodes());
+        if (!b) {
+            return ApiResult.error("权限更新失败");
+        }
+        return ApiResult.success();
     }
 }

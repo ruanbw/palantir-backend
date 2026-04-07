@@ -10,7 +10,6 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.centerser.backend.entity.public_config.PublicConfig;
-import com.centerser.backend.entity.user.vo.UserPermissionVo;
 
 /**
  * Redis 配置
@@ -25,26 +24,6 @@ public class RedisConfiguration {
         ObjectMapper mapper = new ObjectMapper();
         mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         return mapper;
-    }
-
-    /**
-     * 用户权限缓存 RedisTemplate。使用 Jackson2JsonRedisSerializer 显式指定类型，避免 LinkedHashMap ClassCastException。
-     */
-    @Bean
-    public RedisTemplate<String, UserPermissionVo> userPermissionCacheRedisTemplate(
-            RedisConnectionFactory connectionFactory) {
-        Jackson2JsonRedisSerializer<UserPermissionVo> serializer =
-                new Jackson2JsonRedisSerializer<>(createRedisObjectMapper(), UserPermissionVo.class);
-
-        RedisTemplate<String, UserPermissionVo> template = new RedisTemplate<>();
-        template.setConnectionFactory(connectionFactory);
-        StringRedisSerializer stringSerializer = new StringRedisSerializer();
-        template.setKeySerializer(stringSerializer);
-        template.setHashKeySerializer(stringSerializer);
-        template.setValueSerializer(serializer);
-        template.setHashValueSerializer(serializer);
-        template.afterPropertiesSet();
-        return template;
     }
 
     /**

@@ -1,38 +1,27 @@
 package com.centerser.backend.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.centerser.backend.converter.UserConverter;
 import com.centerser.backend.entity.common.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.centerser.backend.mapper.UserMapper;
-import com.centerser.backend.mapper.UserRoleMapper;
 import com.centerser.backend.entity.common.OptionVo;
 import com.centerser.backend.entity.user.User;
 import com.centerser.backend.entity.user.UserStatus;
 import com.centerser.backend.entity.user.UserType;
 import com.centerser.backend.entity.user.vo.UserPageVo;
-import com.centerser.backend.entity.user_role.UserRole;
 import com.centerser.backend.service.UserService;
 import com.centerser.backend.utils.EncryptionUtil;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
-
-    private final UserRoleMapper userRoleMapper;
-
-    public UserServiceImpl(UserRoleMapper userRoleMapper) {
-        this.userRoleMapper = userRoleMapper;
-    }
 
     /**
      * 条件构造器
@@ -54,29 +43,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Boolean saveUser(User user, List<Long> roleIds) {
+    public Boolean saveUser(User user) {
         registerBefore(user);
         applyDefaultsForCreate(user);
-        boolean saved = this.save(user);
-        if (!saved) {
-            return false;
-        }
-        syncUserRoles(user.getId(), roleIds);
-        return true;
+        return this.save(user);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Boolean updateUser(User user, List<Long> roleIds) {
+    public Boolean updateUser(User user) {
         if (StringUtils.isNotBlank(user.getPassword())) {
             registerBefore(user);
         }
-        boolean updated = this.updateById(user);
-        if (!updated) {
-            return false;
-        }
-        syncUserRoles(user.getId(), roleIds);
-        return true;
+        return this.updateById(user);
     }
 
     @Override
@@ -88,7 +67,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean deleteUser(Long userId) {
-        userRoleMapper.delete(new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId));
         return this.removeById(userId);
     }
 
@@ -118,11 +96,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public List<OptionVo> listUserOptions(String keyword) {
-        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
-        qw.eq(User::getType, UserType.agent);
-        qw.eq(User::getStatus, UserStatus.normal);
-        qw.like(StringUtils.isNotBlank(keyword), User::getUsername, keyword);
-        qw.orderByDesc(User::getCreateAt);
+        QueryWrapper<User> qw = new QueryWrapper<>();
+        qw.eq("type", UserType.agent.getValue());
+        qw.eq("status", UserStatus.normal.getValue());
+        qw.like(StringUtils.isNotBlank(keyword), "username", keyword);
+        qw.orderByDesc("create_at");
         qw.last("LIMIT 500");
         return this.list(qw).stream().map(u -> {
             OptionVo vo = new OptionVo();
@@ -174,31 +152,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setPassword(EncryptionUtil.encryptToSalt(user.getPassword()));
     }
 
-    /**
-     * 同步用户角色关系
-     * @param userId 用户ID
-     * @param roleIds 角色ID列表
-     */
-    private void syncUserRoles(Long userId, List<Long> roleIds) {
-        // 删除用户所有角色关系
-        userRoleMapper.delete(new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId));
-        if (roleIds == null) {
-            return;
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Boolean updateUserPermissions(Long userId, List<String> permissionCodes) {
+        User user = this.getById(userId);
+        if (user == null) {
+            return false;
         }
-        // 去重角色ID列表
-        List<Long> distinctRoleIds = roleIds.stream()
-                .filter(Objects::nonNull)
-                .distinct()
-                .collect(Collectors.toList());
-        if (CollectionUtils.isEmpty(distinctRoleIds)) {
-            return;
-        }
-        // 插入用户角色关系
-        for (Long roleId : distinctRoleIds) {
-            UserRole relation = new UserRole();
-            relation.setUserId(userId);
-            relation.setRoleId(roleId);
-            userRoleMapper.insert(relation);
-        }
+        user.setPermissionCodes(permissionCodes);
+        return this.updateById(user);
     }
 }

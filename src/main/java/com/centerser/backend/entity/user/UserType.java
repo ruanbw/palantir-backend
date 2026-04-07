@@ -2,6 +2,7 @@ package com.centerser.backend.entity.user;
 
 import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.baomidou.mybatisplus.annotation.IEnum;
+import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
  * 用户类型（系统用户/代理用户）
@@ -27,6 +28,7 @@ public enum UserType implements IEnum<String> {
     }
 
     @Override
+    @JsonValue
     public String getValue() {
         return value;
     }

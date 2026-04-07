@@ -75,8 +75,8 @@ public class UserInfoVo {
     private LocalDateTime updateAt;
 
     /**
-     * 角色代码列表
+     * 权限码列表（代理用户使用）
      */
-    @Schema(description = "角色代码列表")
-    private List<String> roles;
+    @Schema(description = "权限码列表")
+    private List<String> permissionCodes;
 }

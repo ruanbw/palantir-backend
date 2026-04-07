@@ -41,10 +41,8 @@ public interface UserConverter {
     @Mapping(target = "password", ignore = true)
     User toUser(UpdateProfileDto dto);
 
-    @Mapping(target = "roles", ignore = true)
     UserInfoVo toUserInfoVo(User user);
 
-    @Mapping(target = "roleIds", ignore = true)
     UserVo toUserVo(User user);
 
     UserPageVo toUserPageVo(User user);

@@ -1,10 +1,14 @@
 package com.centerser.backend.entity.user;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import com.centerser.backend.entity.common.BaseEntity;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+
+import java.util.List;
 
 /**
  * 用户实体
@@ -13,7 +17,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper=false)
-@TableName("t_user")
+@TableName(value = "t_user", autoResultMap = true)
 public class User extends BaseEntity {
     /**
      * 头像
@@ -54,4 +58,10 @@ public class User extends BaseEntity {
      * 备注
      */
     private String remark;
+
+    /**
+     * 权限码列表（代理用户使用）
+     */
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<String> permissionCodes;
 }

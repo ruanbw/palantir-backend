@@ -58,7 +58,7 @@ public class UpdateUserDto {
     private UserType type;
 
     /**
-     * 角色ID列表
+     * 权限码列表（代理用户使用）
      */
-    private List<Long> roleIds;
+    private List<String> permissionCodes;
 }
