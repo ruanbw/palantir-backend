@@ -48,6 +48,10 @@ public class SaTokenConfigure implements WebMvcConfigurer {
                 if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
                     return true;
                 }
+                // 如果是异步分发（ASYNC），跳过认证检查（ThreadLocal 上下文在异步线程中不可用）
+                if (request.isAsyncStarted()) {
+                    return true;
+                }
                 // 其他请求使用 Sa-Token 进行登录校验
                 return saInterceptor.preHandle(request, response, handler);
             }
