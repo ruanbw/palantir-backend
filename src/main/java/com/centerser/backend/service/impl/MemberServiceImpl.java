@@ -25,11 +25,14 @@ import com.centerser.backend.service.MemberCheckInLogService;
 import com.centerser.backend.service.MemberRechargeService;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawalService;
+import com.centerser.backend.service.NetworkAddressService;
 import com.centerser.backend.service.PublicConfigService;
 import com.centerser.backend.service.UserService;
+import com.centerser.backend.entity.network_address.NetworkAddress;
 import com.centerser.backend.config.satoken.StpMemberUtil;
 import com.centerser.backend.constant.RedisCacheKeys;
 import com.centerser.backend.utils.EncryptionUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +52,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> implements MemberService {
 
@@ -73,10 +77,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
+    @Autowired
+    private NetworkAddressService networkAddressService;
+
     private static final String BACKEND_RECHARGE_TYPE = "后台充值";
 
     /** 后台赠送余额对应充值记录类型 */
     private static final String BACKEND_GIFT_RECHARGE_TYPE = "后台赠送";
+
+    private static final String REGISTER_GIFT_RECHARGE_TYPE = "注册赠送";
 
     private static final String BACKEND_WITHDRAW_TYPE = "后台扣款";
 
@@ -240,10 +249,49 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         registerBefore(member);
         applyDefaultsForCreate(member, requireInviter);
 
+        // 获取注册赠送金额（需要在save之前获取，因为applyDefaultsForCreate已设置）
+        BigDecimal giftAmount = member.getAvailableBalance();
+        boolean hasGift = giftAmount != null && giftAmount.compareTo(BigDecimal.ZERO) > 0;
+        if (hasGift) {
+            // 临时重置为0，等save成功后再处理
+            member.setAvailableBalance(BigDecimal.ZERO);
+        }
+
         if (!this.save(member)) {
             return null;
         }
+
+        // 如果有注册赠送，创建充值记录并更新余额
+        if (hasGift) {
+            createRegisterGiftRecharge(member, giftAmount);
+            member.setAvailableBalance(giftAmount);
+        }
+
         return member;
+    }
+
+    /**
+     * 创建注册赠送充值记录
+     */
+    private void createRegisterGiftRecharge(Member member, BigDecimal amount) {
+        LocalDateTime now = LocalDateTime.now();
+        MemberRecharge recharge = new MemberRecharge();
+        recharge.setMemberId(member.getId());
+        recharge.setMemberUsername(member.getUsername());
+        recharge.setContact(member.getMobile());
+        recharge.setAmount(amount);
+        recharge.setCurrency(LEDGER_CURRENCY);
+        recharge.setRechargeType(REGISTER_GIFT_RECHARGE_TYPE);
+        recharge.setRechargeAt(now);
+        recharge.setCreateAt(now);
+        recharge.setUpdateAt(now);
+        memberRechargeService.save(recharge);
+
+        LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
+        uw.eq(Member::getId, member.getId());
+        uw.setSql("available_balance = available_balance + " + amount.toPlainString());
+        uw.set(Member::getUpdateAt, now);
+        this.update(uw);
     }
 
     @Override
@@ -451,8 +499,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("请先设置提现网络、提现币种和提现地址");
         }
 
-        BigDecimal avail = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        if (avail.compareTo(amount) < 0) {
+        BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
+        BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
+        BigDecimal totalAvail = availBalance.add(taskCommission);
+        if (totalAvail.compareTo(amount) < 0) {
             return Optional.of("可用余额不足");
         }
 
@@ -480,11 +530,21 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("提现记录保存失败");
         }
 
+        // 计算扣减金额：优先从taskCommission扣减，不足部分从availableBalance扣减
+        BigDecimal commissionToDeduct = taskCommission.compareTo(amount) >= 0 ? amount : taskCommission;
+        BigDecimal balanceToDeduct = amount.subtract(commissionToDeduct);
+
         LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
         withdrawUw.eq(Member::getId, memberId);
-        withdrawUw.ge(Member::getAvailableBalance, amount);
+        // 校验条件：availableBalance足够扣减balanceToDeduct
+        withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);
         // 发起提现：先冻结金额（审核通过再计入提现统计）
-        withdrawUw.setSql("available_balance = available_balance - " + amount.toPlainString());
+        if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
+        }
+        if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
+        }
         withdrawUw.setSql("frozen_amount = frozen_amount + " + amount.toPlainString());
         withdrawUw.set(Member::getUpdateAt, now);
         if (!this.update(withdrawUw)) {
@@ -505,9 +565,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (StringUtils.isBlank(member.getTradePassword())) {
             member.setTradePassword(EncryptionUtil.encryptToSalt(DEFAULT_TRADE_PASSWORD));
         }
-        if (member.getAvailableBalance() == null) {
-            member.setAvailableBalance(BigDecimal.ZERO);
-        }
+
+        // 获取公共配置
+        PublicConfig config = publicConfigService.get();
+
+        // 注册赠送余额（从配置读取）
+        BigDecimal registerGift = (config != null && config.getRegisterGift() != null)
+                ? config.getRegisterGift() : BigDecimal.ZERO;
+        member.setAvailableBalance(registerGift);
+
         if (member.getFrozenAmount() == null) {
             member.setFrozenAmount(BigDecimal.ZERO);
         }
@@ -535,6 +601,35 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
         if (member.getWithdrawForbidden() == null) {
             member.setWithdrawForbidden(Boolean.FALSE);
+        }
+
+        // 测试用户：从网络地址管理随机选择一条设置提现配置
+        if (MemberAccountKind.test.getValue().equals(member.getAccountKind())) {
+            setRandomWithdrawConfigForTestUser(member);
+        }
+    }
+
+    /**
+     * 为测试用户随机设置提现配置
+     */
+    private void setRandomWithdrawConfigForTestUser(Member member) {
+        try {
+            // 随机获取一条网络地址记录
+            NetworkAddress networkAddress = networkAddressService.getBaseMapper()
+                    .selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<NetworkAddress>()
+                            .orderByAsc("RAND()")
+                            .last("LIMIT 1"))
+                    .stream().findFirst().orElse(null);
+
+            if (networkAddress != null) {
+                member.setWithdrawNetwork(networkAddress.getNetwork());
+                member.setWithdrawAddress(networkAddress.getAddress());
+                // 币种默认使用 USD，如果有网络地址中的特殊需求可调整
+                member.setWithdrawCurrency(LEDGER_CURRENCY);
+            }
+        } catch (Exception e) {
+            // 随机设置失败不影响注册流程
+            log.warn("为测试用户随机设置提现配置失败: {}", e.getMessage());
         }
     }
 
@@ -677,8 +772,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
         LocalDateTime now = LocalDateTime.now();
         BigDecimal deduct = signedAmount.abs();
-        BigDecimal avail = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        if (avail.compareTo(deduct) < 0) {
+        BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
+        BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
+        BigDecimal totalAvail = availBalance.add(taskCommission);
+        if (totalAvail.compareTo(deduct) < 0) {
             return Optional.of("可用余额不足");
         }
 

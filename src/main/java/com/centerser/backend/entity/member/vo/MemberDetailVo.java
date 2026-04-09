@@ -70,6 +70,9 @@ public class MemberDetailVo {
     @Schema(description = "可用余额")
     private BigDecimal availableBalance;
 
+    @Schema(description = "总可用余额（availableBalance + taskCommission）")
+    private BigDecimal totalAvailableBalance;
+
     @Schema(description = "冻结余额")
     private BigDecimal frozenAmount;
 

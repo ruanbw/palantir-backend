@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+import java.math.BigDecimal;
+
 /**
  * 公共配置（Redis 读写对象；后续在此扩展业务字段）
  *
@@ -19,6 +21,13 @@ public class PublicConfig {
      */
     @Schema(description = "充值提示")
     private String rechargeHint;
+
+    // =========================
+    // 注册赠送配置
+    // =========================
+
+    @Schema(description = "注册赠送余额金额")
+    private BigDecimal registerGift;
 
     // =========================
     // lv1-lv4 配置
