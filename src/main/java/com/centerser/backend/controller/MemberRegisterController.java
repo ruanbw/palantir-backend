@@ -8,7 +8,6 @@ import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member.dto.MemberRegisterDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
-import com.centerser.backend.entity.user.User;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.UserService;
 import com.centerser.backend.strategy.MemberAuthStrategy;
@@ -45,7 +44,7 @@ public class MemberRegisterController {
     }
 
     @PostMapping("/register")
-    @Operation(summary = "会员注册", description = "必须提供有效邀请码 invitationCode（值为系统用户 username）")
+    @Operation(summary = "会员注册", description = "必须提供有效邀请码 invitationCode（值为会员 username）")
     @Transactional(rollbackFor = Exception.class)
     public ApiResult<MemberDetailVo> register(@Valid @RequestBody MemberRegisterDto dto) {
         if (memberService.isUsernameOccupiedByOther(null, dto.getUsername())) {
@@ -54,12 +53,16 @@ public class MemberRegisterController {
         if (StringUtils.isNotBlank(dto.getMobile()) && memberService.isMobileOccupiedByOther(null, dto.getMobile())) {
             return ApiResult.error("手机号已被占用");
         }
-        User inviter = userService.getUserByUserName(StringUtils.trim(dto.getInvitationCode()));
-        if (inviter == null || !userService.isValidAgentUserId(inviter.getId())) {
+        // 邀请码改为验证会员账号
+        Member inviterMember = memberService.getByUsername(StringUtils.trim(dto.getInvitationCode()));
+        if (inviterMember == null) {
             return ApiResult.error("邀请码无效");
         }
         Member member = MemberConverter.INSTANCE.toMember(dto);
-        member.setAgentUserId(inviter.getId());
+        // 设置上级会员ID
+        member.setParentMemberId(inviterMember.getId());
+        // 设置归属代理与上级会员的代理一致
+        member.setAgentUserId(inviterMember.getAgentUserId());
         if (StringUtils.isBlank(dto.getMobile())) {
             member.setMobile(null);
         }
@@ -70,6 +73,7 @@ public class MemberRegisterController {
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(created);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
+        memberService.fillParentMemberInfo(vo);
         return ApiResult.success("注册成功", vo);
     }
 

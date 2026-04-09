@@ -101,6 +101,11 @@ public interface MemberService extends IService<Member> {
     void fillAgentUsername(MemberDetailVo vo);
 
     /**
+     * 填充上级会员信息（详情 VO）
+     */
+    void fillParentMemberInfo(MemberDetailVo vo);
+
+    /**
      * 填充 VIP 等级详情（详情 VO）
      */
     void fillVipLevelDetail(MemberDetailVo vo);

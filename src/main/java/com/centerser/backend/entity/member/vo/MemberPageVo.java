@@ -83,6 +83,12 @@ public class MemberPageVo {
     @Schema(description = "归属代理登录名（系统用户 username）")
     private String agentUsername;
 
+    @Schema(description = "上级会员ID（邀请人）")
+    private Long parentMemberId;
+
+    @Schema(description = "上级会员账号（邀请人username）")
+    private String parentMemberUsername;
+
     // ====================== 任务情况 ======================
 
     @Schema(description = "信誉值（0-100，默认 100）")

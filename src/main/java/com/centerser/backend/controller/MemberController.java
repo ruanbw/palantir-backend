@@ -16,6 +16,7 @@ import com.centerser.backend.entity.member.dto.SaveMemberDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
+import com.centerser.backend.entity.user.User;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -81,11 +82,12 @@ public class MemberController {
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(member);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
+        memberService.fillParentMemberInfo(vo);
         return ApiResult.success(vo);
     }
 
     @PostMapping
-    @Operation(summary = "创建会员", description = "后台创建会员；邀请人推广码可选")
+    @Operation(summary = "创建会员", description = "后台创建会员；inviterMemberUsername为上级会员账号（可选），agentUsername为归属代理账号（可选，默认admin）")
     @Transactional(rollbackFor = Exception.class)
     @OperationLogAnnotation(module = "会员管理", type = "CREATE", description = "后台创建会员")
     public ApiResult<MemberDetailVo> create(@Valid @RequestBody SaveMemberDto dto) {
@@ -95,10 +97,27 @@ public class MemberController {
         if (StringUtils.isNotBlank(dto.getMobile()) && memberService.isMobileOccupiedByOther(null, dto.getMobile())) {
             return ApiResult.error("手机号已被占用");
         }
-        if (dto.getAgentUserId() != null && !userService.isValidAgentUserId(dto.getAgentUserId())) {
+
+        Member member = MemberConverter.INSTANCE.toMember(dto);
+
+        // 处理上级会员（邀请人）
+        if (StringUtils.isNotBlank(dto.getInviterMemberUsername())) {
+            Member inviter = memberService.getByUsername(StringUtils.trim(dto.getInviterMemberUsername()));
+            if (inviter == null) {
+                return ApiResult.error("邀请人会员账号无效");
+            }
+            member.setParentMemberId(inviter.getId());
+        }
+
+        // 处理归属代理（默认admin）
+        String agentUsername = StringUtils.isNotBlank(dto.getAgentUsername())
+                ? StringUtils.trim(dto.getAgentUsername()) : "admin";
+        User agent = userService.getUserByUserName(agentUsername);
+        if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
             return ApiResult.error("归属代理无效或不可用");
         }
-        Member member = MemberConverter.INSTANCE.toMember(dto);
+        member.setAgentUserId(agent.getId());
+
         if (StringUtils.isBlank(dto.getMobile())) {
             member.setMobile(null);
         }
@@ -109,11 +128,12 @@ public class MemberController {
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(created);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
+        memberService.fillParentMemberInfo(vo);
         return ApiResult.success("创建成功", vo);
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "更新会员", description = "更新会员信息（不含是否允许登录，该项请用「切换允许登录」接口）；邀请人推广码不传则不改上级")
+    @Operation(summary = "更新会员", description = "更新会员信息（不含是否允许登录，该项请用「切换允许登录」接口）；agentUsername传入则更新归属代理")
     @Transactional(rollbackFor = Exception.class)
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "更新会员信息")
     public ApiResult<MemberDetailVo> update(
@@ -124,13 +144,21 @@ public class MemberController {
         if (existing == null) {
             return ApiResult.error("会员不存在");
         }
+        // 验证代理账号有效性
+        if (StringUtils.isNotBlank(dto.getAgentUsername())) {
+            User agent = userService.getUserByUserName(StringUtils.trim(dto.getAgentUsername()));
+            if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
+                return ApiResult.error("归属代理无效或不可用");
+            }
+        }
         if (!memberService.updateMember(dto)) {
-            return ApiResult.error("更新失败，请检查手机号是否冲突、归属代理是否有效");
+            return ApiResult.error("更新失败，请检查手机号是否冲突");
         }
         Member updated = memberService.getById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
+        memberService.fillParentMemberInfo(vo);
         return ApiResult.success("更新成功", vo);
     }
 

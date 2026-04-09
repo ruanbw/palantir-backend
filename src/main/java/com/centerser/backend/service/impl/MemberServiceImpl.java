@@ -129,6 +129,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
         fillAgentUsernamesForPage(records);
         fillVipLevelDetailsForPage(records);
+        fillParentMemberInfoForPage(records);
 
         return new Page<>(records, result.getCurrent(), result.getSize(), result.getTotal());
     }
@@ -331,11 +332,13 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             }
         }
 
-        if (dto.getAgentUserId() != null) {
-            if (!userService.isValidAgentUserId(dto.getAgentUserId())) {
+        // 处理归属代理账号（根据username查询并设置agentUserId）
+        if (StringUtils.isNotBlank(dto.getAgentUsername())) {
+            User agent = userService.getUserByUserName(StringUtils.trim(dto.getAgentUsername()));
+            if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
                 return false;
             }
-            existing.setAgentUserId(dto.getAgentUserId());
+            existing.setAgentUserId(agent.getId());
         }
 
         if (StringUtils.isNotBlank(dto.getPassword())) {
@@ -842,6 +845,17 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     }
 
     @Override
+    public void fillParentMemberInfo(MemberDetailVo vo) {
+        if (vo == null || vo.getParentMemberId() == null) {
+            return;
+        }
+        Member parent = this.getById(vo.getParentMemberId());
+        if (parent != null) {
+            vo.setParentMemberUsername(parent.getUsername());
+        }
+    }
+
+    @Override
     public void fillVipLevelDetail(MemberDetailVo vo) {
         if (vo == null) {
             return;
@@ -903,6 +917,35 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             User u = userMap.get(vo.getAgentUserId());
             if (u != null) {
                 vo.setAgentUsername(u.getUsername());
+            }
+        }
+    }
+
+    /**
+     * 为分页列表填充上级会员信息
+     */
+    private void fillParentMemberInfoForPage(List<MemberPageVo> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        Set<Long> parentIds = new HashSet<>();
+        for (MemberPageVo vo : records) {
+            if (vo.getParentMemberId() != null) {
+                parentIds.add(vo.getParentMemberId());
+            }
+        }
+        if (parentIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Member> memberMap = this.listByIds(parentIds).stream()
+                .collect(Collectors.toMap(Member::getId, m -> m));
+        for (MemberPageVo vo : records) {
+            if (vo.getParentMemberId() == null) {
+                continue;
+            }
+            Member parent = memberMap.get(vo.getParentMemberId());
+            if (parent != null) {
+                vo.setParentMemberUsername(parent.getUsername());
             }
         }
     }

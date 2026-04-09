@@ -109,6 +109,12 @@ public class Member extends BaseEntity {
     private Long agentUserId;
 
     /**
+     * 上级会员ID（邀请人）
+     */
+    @TableField("parent_member_id")
+    private Long parentMemberId;
+
+    /**
      * 信誉值（默认 100；范围 0-100）
      */
     private Integer reputation;

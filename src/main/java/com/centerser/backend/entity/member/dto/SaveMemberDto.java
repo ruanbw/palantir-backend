@@ -28,12 +28,12 @@ public class SaveMemberDto {
     @Schema(description = "手机号")
     private String mobile;
 
-    @Size(max = 64, message = "邀请人推广码长度不能超过64个字符")
-    @Schema(description = "邀请人推广码（可选）")
-    private String inviterAgentCode;
+    @Size(max = 64, message = "邀请人会员账号长度不能超过64个字符")
+    @Schema(description = "邀请人会员账号（上级会员username，可选）")
+    private String inviterMemberUsername;
 
-    @Schema(description = "归属代理（系统用户ID，t_user.id，可选）")
-    private Long agentUserId;
+    @Schema(description = "归属代理账号（t_user.username，可选；不传则默认为admin）")
+    private String agentUsername;
 
     @Schema(description = "VIP等级ID（t_vip_level.id）")
     private Long vipLevel;

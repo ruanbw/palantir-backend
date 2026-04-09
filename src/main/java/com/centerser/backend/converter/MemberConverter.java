@@ -54,6 +54,8 @@ public interface MemberConverter {
     @Mapping(target = "chain3Amount", ignore = true)
     @Mapping(target = "comboCount", ignore = true)
     @Mapping(target = "chainVersion", ignore = true)
+    @Mapping(target = "parentMemberId", ignore = true)
+    @Mapping(target = "agentUserId", ignore = true)
     Member toMember(SaveMemberDto dto);
 
     @Mapping(target = "id", ignore = true)
@@ -91,6 +93,7 @@ public interface MemberConverter {
     @Mapping(target = "chain3Amount", ignore = true)
     @Mapping(target = "comboCount", ignore = true)
     @Mapping(target = "chainVersion", ignore = true)
+    @Mapping(target = "parentMemberId", ignore = true)
     Member toMember(MemberRegisterDto dto);
 
     @Mapping(target = "username", ignore = true)
@@ -131,6 +134,10 @@ public interface MemberConverter {
     @Mapping(target = "loginLog", ignore = true)
     @Mapping(target = "vipLevelDetail", ignore = true)
     @Mapping(target = "agentUsername", ignore = true)
+    @Mapping(target = "parentMemberUsername", ignore = true)
+    @Mapping(target = "totalAvailableBalance", ignore = true)
+    @Mapping(target = "agentUserId", ignore = true)
+    @Mapping(target = "parentMemberId", ignore = true)
     MemberPageVo toPageVo(Member member);
 
     List<MemberPageVo> toPageVoList(List<Member> records);
@@ -139,6 +146,8 @@ public interface MemberConverter {
     @Mapping(target = "taskProgressPercent", ignore = true)
     @Mapping(target = "vipLevelDetail", ignore = true)
     @Mapping(target = "agentUsername", ignore = true)
+    @Mapping(target = "parentMemberUsername", ignore = true)
+    @Mapping(target = "totalAvailableBalance", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestCount", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestNetwork", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestCurrency", ignore = true)
