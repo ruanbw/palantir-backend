@@ -15,11 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 岗位发布公开接口（官网「加入我们」，仅已发布数据）
+ * 岗位公开接口（官网「加入我们」，免登录）
  */
 @RestController
 @RequestMapping("/public/job-postings")
-@Tag(name = "加入我们-公开岗位", description = "官网展示的已发布岗位列表与详情（免登录）")
+@Tag(name = "加入我们-公开岗位", description = "官网展示的岗位列表与详情（免登录）")
 public class PublicJobPostingController {
 
     private final JobPostingService jobPostingService;
@@ -29,18 +29,18 @@ public class PublicJobPostingController {
     }
 
     @GetMapping
-    @Operation(summary = "已发布岗位列表", description = "返回状态为已发布的岗位，供招聘页展示")
+    @Operation(summary = "岗位列表", description = "返回所有岗位，供招聘页展示")
     public ApiResult<List<JobPostingPublicListVo>> listPublished() {
         return ApiResult.success(jobPostingService.listPublishedPublic());
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "已发布岗位详情", description = "仅已发布岗位可访问")
+    @Operation(summary = "岗位详情", description = "获取岗位详情")
     public ApiResult<JobPostingPublicDetailVo> getPublishedDetail(
             @Schema(description = "岗位ID", example = "1") @PathVariable("id") Long id) {
         JobPostingPublicDetailVo vo = jobPostingService.getPublishedPublicDetail(id);
         if (vo == null) {
-            return ApiResult.error("岗位不存在或已下线");
+            return ApiResult.error("岗位不存在");
         }
         return ApiResult.success(vo);
     }

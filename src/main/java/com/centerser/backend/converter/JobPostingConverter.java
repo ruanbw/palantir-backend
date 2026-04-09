@@ -14,7 +14,7 @@ import org.mapstruct.factory.Mappers;
 import java.util.List;
 
 /**
- * 岗位发布转换器
+ * 岗位转换器
  */
 @Mapper
 public interface JobPostingConverter {

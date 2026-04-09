@@ -5,7 +5,6 @@ import com.centerser.backend.converter.JobPostingConverter;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.job_posting.JobPosting;
-import com.centerser.backend.entity.job_posting.JobPostingStatus;
 import com.centerser.backend.entity.job_posting.dto.SaveJobPostingDto;
 import com.centerser.backend.entity.job_posting.dto.UpdateJobPostingDto;
 import com.centerser.backend.entity.job_posting.vo.JobPostingDetailVo;
@@ -21,11 +20,11 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 
 /**
- * 岗位发布（管理端）
+ * 岗位管理（管理端）
  */
 @RestController
 @RequestMapping("/job-postings")
-@Tag(name = "加入我们-岗位发布", description = "岗位发布CRUD（后台）")
+@Tag(name = "岗位管理", description = "岗位CRUD（后台）")
 public class JobPostingController {
 
     private final JobPostingService jobPostingService;
@@ -36,7 +35,7 @@ public class JobPostingController {
 
     @PostMapping
     @Operation(summary = "创建岗位", description = "新增一条岗位信息")
-    @OperationLogAnnotation(module = "岗位发布", type = "CREATE", description = "创建岗位")
+    @OperationLogAnnotation(module = "岗位管理", type = "CREATE", description = "创建岗位")
     public ApiResult<JobPostingDetailVo> create(@Valid @RequestBody SaveJobPostingDto dto) {
         JobPosting entity = JobPostingConverter.INSTANCE.toEntity(dto);
         JobPosting created = jobPostingService.createJobPosting(entity);
@@ -47,8 +46,8 @@ public class JobPostingController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "岗位详情", description = "根据ID获取岗位详情（含草稿/关闭）")
-    @OperationLogAnnotation(module = "岗位发布", type = "QUERY", description = "岗位详情")
+    @Operation(summary = "岗位详情", description = "根据ID获取岗位详情")
+    @OperationLogAnnotation(module = "岗位管理", type = "QUERY", description = "岗位详情")
     public ApiResult<JobPostingDetailVo> getById(
             @Schema(description = "岗位ID", example = "1") @PathVariable("id") Long id) {
         JobPosting entity = jobPostingService.getById(id);
@@ -59,23 +58,21 @@ public class JobPostingController {
     }
 
     @GetMapping
-    @Operation(summary = "分页查询岗位", description = "支持按标题、状态、部门筛选")
-    @OperationLogAnnotation(module = "岗位发布", type = "QUERY", description = "分页查询岗位")
+    @Operation(summary = "分页查询岗位", description = "支持按标题筛选")
+    @OperationLogAnnotation(module = "岗位管理", type = "QUERY", description = "分页查询岗位")
     public ApiResult<Page<JobPostingPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
-            @Schema(description = "岗位名称（模糊）") @RequestParam(name = "title", required = false) String title,
-            @Schema(description = "发布状态") @RequestParam(name = "status", required = false) JobPostingStatus status,
-            @Schema(description = "部门（模糊）") @RequestParam(name = "department", required = false) String department) {
+            @Schema(description = "岗位名称（模糊）") @RequestParam(name = "title", required = false) String title) {
         Page<JobPostingPageVo> pageVo =
-                jobPostingService.pageJobPostings(current, size, title, status, department);
+                jobPostingService.pageJobPostings(current, size, title);
         return ApiResult.success(pageVo);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "更新岗位", description = "更新岗位信息")
     @Transactional(rollbackFor = Exception.class)
-    @OperationLogAnnotation(module = "岗位发布", type = "UPDATE", description = "更新岗位")
+    @OperationLogAnnotation(module = "岗位管理", type = "UPDATE", description = "更新岗位")
     public ApiResult<JobPostingDetailVo> update(
             @Schema(description = "岗位ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody UpdateJobPostingDto dto) {
@@ -97,7 +94,7 @@ public class JobPostingController {
     @DeleteMapping("/{id}")
     @Operation(summary = "删除岗位", description = "根据ID删除")
     @Transactional(rollbackFor = Exception.class)
-    @OperationLogAnnotation(module = "岗位发布", type = "DELETE", description = "删除岗位")
+    @OperationLogAnnotation(module = "岗位管理", type = "DELETE", description = "删除岗位")
     public ApiResult<Void> delete(
             @Schema(description = "岗位ID", example = "1") @PathVariable("id") Long id) {
         JobPosting existing = jobPostingService.getById(id);

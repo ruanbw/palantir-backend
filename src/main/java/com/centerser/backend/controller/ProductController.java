@@ -1,5 +1,6 @@
 package com.centerser.backend.controller;
 
+import cn.dev33.satoken.annotation.SaIgnore;
 import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.converter.ProductConverter;
 import com.centerser.backend.entity.common.ApiResult;
@@ -16,6 +17,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 商品Controller
@@ -65,6 +68,15 @@ public class ProductController {
             @Schema(description = "备注（模糊）") @RequestParam(name = "remark", required = false) String remark) {
         Page<ProductPageVo> pageVo = productService.pageProducts(current, size, productName, remark);
         return ApiResult.success(pageVo);
+    }
+
+    @SaIgnore
+    @GetMapping("/all")
+    @Operation(summary = "获取所有商品", description = "获取所有商品列表（不分页）")
+    @OperationLogAnnotation(module = "商品管理", type = "QUERY", description = "获取所有商品列表")
+    public ApiResult<List<ProductPageVo>> listAll() {
+        List<ProductPageVo> list = productService.listAllProducts();
+        return ApiResult.success(list);
     }
 
     @PutMapping("/{id}")

@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.centerser.backend.converter.JobPostingConverter;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.job_posting.JobPosting;
-import com.centerser.backend.entity.job_posting.JobPostingStatus;
 import com.centerser.backend.entity.job_posting.vo.JobPostingPageVo;
 import com.centerser.backend.entity.job_posting.vo.JobPostingPublicDetailVo;
 import com.centerser.backend.entity.job_posting.vo.JobPostingPublicListVo;
@@ -30,15 +29,6 @@ public class JobPostingServiceImpl extends ServiceImpl<JobPostingMapper, JobPost
         LocalDateTime now = LocalDateTime.now();
         entity.setCreateAt(now);
         entity.setUpdateAt(now);
-        if (entity.getHeadcount() == null) {
-            entity.setHeadcount(1);
-        }
-        if (entity.getSortOrder() == null) {
-            entity.setSortOrder(0);
-        }
-        if (entity.getStatus() == null) {
-            entity.setStatus(JobPostingStatus.DRAFT);
-        }
         if (!this.save(entity)) {
             return null;
         }
@@ -49,15 +39,11 @@ public class JobPostingServiceImpl extends ServiceImpl<JobPostingMapper, JobPost
     public Page<JobPostingPageVo> pageJobPostings(
             Long current,
             Long size,
-            String title,
-            JobPostingStatus status,
-            String department) {
+            String title) {
         Page<JobPosting> page = new Page<>(current, size);
         QueryWrapper<JobPosting> q = new QueryWrapper<>();
         q.like(title != null && !title.isBlank(), "title", title);
-        q.eq(status != null, "status", status);
-        q.like(department != null && !department.isBlank(), "department", department);
-        q.orderByAsc("sort_order").orderByDesc("create_at");
+        q.orderByDesc("create_at");
 
         Page<JobPosting> result = this.page(page, q);
         List<JobPosting> records = result.getRecords();
@@ -71,8 +57,6 @@ public class JobPostingServiceImpl extends ServiceImpl<JobPostingMapper, JobPost
     @Override
     public List<JobPostingPublicListVo> listPublishedPublic() {
         List<JobPosting> list = this.lambdaQuery()
-                .eq(JobPosting::getStatus, JobPostingStatus.PUBLISHED)
-                .orderByAsc(JobPosting::getSortOrder)
                 .orderByDesc(JobPosting::getCreateAt)
                 .list();
         if (list == null || list.isEmpty()) {
@@ -88,7 +72,6 @@ public class JobPostingServiceImpl extends ServiceImpl<JobPostingMapper, JobPost
         }
         JobPosting row = this.lambdaQuery()
                 .eq(JobPosting::getId, id)
-                .eq(JobPosting::getStatus, JobPostingStatus.PUBLISHED)
                 .one();
         if (row == null) {
             return null;
