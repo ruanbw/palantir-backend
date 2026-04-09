@@ -338,16 +338,17 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             }
         }
 
-        // 处理归属代理账号（根据username查询并设置agentUserId）；传空字符串则清空代理
+        // 处理归属代理账号；传空字符串或无效账号则清空代理
         if (dto.getAgentUsername() != null) {
             if (StringUtils.isBlank(dto.getAgentUsername())) {
                 existing.setAgentUserId(null);
             } else {
                 User agent = userService.getUserByUserName(StringUtils.trim(dto.getAgentUsername()));
-                if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
-                    return false;
+                if (agent != null && userService.isValidAgentUserId(agent.getId())) {
+                    existing.setAgentUserId(agent.getId());
+                } else {
+                    existing.setAgentUserId(null);
                 }
-                existing.setAgentUserId(agent.getId());
             }
         }
 
@@ -633,8 +634,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             member.setComboCount(0);
         }
 
-        // requireInviter=true：前台注册；requireInviter=false：后台创建（默认允许直接登录）
-        member.setStatus(requireInviter ? MemberStatus.pending.getValue() : MemberStatus.normal.getValue());
+        // 前台注册和后台创建都默认允许直接登录
+        member.setStatus(MemberStatus.normal.getValue());
 
         if (StringUtils.isBlank(member.getAccountKind())) {
             member.setAccountKind(MemberAccountKind.formal.getValue());

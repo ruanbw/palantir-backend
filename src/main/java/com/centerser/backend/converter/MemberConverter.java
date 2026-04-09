@@ -74,7 +74,6 @@ public interface MemberConverter {
     @Mapping(target = "accountKind", ignore = true)
     @Mapping(target = "createAt", ignore = true)
     @Mapping(target = "updateAt", ignore = true)
-    @Mapping(target = "tradePassword", ignore = true)
     @Mapping(target = "rechargeNetwork", ignore = true)
     @Mapping(target = "rechargeAddress", ignore = true)
     @Mapping(target = "withdrawNetwork", ignore = true)

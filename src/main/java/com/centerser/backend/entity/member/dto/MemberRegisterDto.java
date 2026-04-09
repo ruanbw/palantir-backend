@@ -30,4 +30,9 @@ public class MemberRegisterDto {
     @Size(max = 64, message = "邀请码长度不能超过64个字符")
     @Schema(description = "邀请码")
     private String invitationCode;
+
+    @NotBlank(message = "交易密码不能为空")
+    @Size(min = 6, max = 32, message = "交易密码长度必须在6-32个字符之间")
+    @Schema(description = "交易密码")
+    private String tradePassword;
 }

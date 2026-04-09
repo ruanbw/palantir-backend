@@ -92,7 +92,7 @@ public class MemberController {
     }
 
     @PostMapping
-    @Operation(summary = "创建会员", description = "后台创建会员；inviterMemberUsername为上级会员账号（可选），agentUsername为归属代理账号（可选，默认admin）")
+    @Operation(summary = "创建会员", description = "后台创建会员；inviterMemberUsername为上级会员账号（可选），agentUsername为归属代理账号（可选，无效值则不填）")
     @Transactional(rollbackFor = Exception.class)
     @OperationLogAnnotation(module = "会员管理", type = "CREATE", description = "后台创建会员")
     public ApiResult<MemberDetailVo> create(@Valid @RequestBody SaveMemberDto dto) {
@@ -114,14 +114,13 @@ public class MemberController {
             member.setParentMemberId(inviter.getId());
         }
 
-        // 处理归属代理（可选，不填则为null）
-        if (StringUtils.isNotBlank(dto.getAgentUsername())) {
-            String agentUsername = StringUtils.trim(dto.getAgentUsername());
-            User agent = userService.getUserByUserName(agentUsername);
-            if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
-                return ApiResult.error("归属代理无效或不可用");
+        // 处理归属代理（可选，不填或无效则为null）
+        String agentUsername = dto.getAgentUsername();
+        if (agentUsername != null && StringUtils.isNotBlank(agentUsername)) {
+            User agent = userService.getUserByUserName(StringUtils.trim(agentUsername));
+            if (agent != null && userService.isValidAgentUserId(agent.getId())) {
+                member.setAgentUserId(agent.getId());
             }
-            member.setAgentUserId(agent.getId());
         }
 
         if (StringUtils.isBlank(dto.getMobile())) {
@@ -150,13 +149,7 @@ public class MemberController {
         if (existing == null) {
             return ApiResult.error("会员不存在");
         }
-        // 验证代理账号有效性
-        if (StringUtils.isNotBlank(dto.getAgentUsername())) {
-            User agent = userService.getUserByUserName(StringUtils.trim(dto.getAgentUsername()));
-            if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
-                return ApiResult.error("归属代理无效或不可用");
-            }
-        }
+        // 编辑会员时代理账号处理在 updateMember 方法中处理
         if (!memberService.updateMember(dto)) {
             return ApiResult.error("更新失败，请检查手机号是否冲突");
         }
