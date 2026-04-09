@@ -353,6 +353,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             registerBefore(existing);
         }
 
+        if (dto.getReputation() != null) {
+            existing.setReputation(dto.getReputation());
+        }
+
         return this.updateById(existing);
     }
 
@@ -1083,26 +1087,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             Member parent = this.getById(currentMember.getParentMemberId());
             if (parent != null) {
                 MemberRelationVo parentVo = convertToRelationVo(parent, "parent");
-                // 上级的下级数量需要重新计算（不包含当前查询节点）
-                long parentChildrenCount = this.query().eq("parent_member_id", parent.getId()).count();
-                parentVo.setDirectChildrenCount((int) parentChildrenCount);
                 result.add(parentVo);
             }
         }
 
-        // 3. 添加自己
-        MemberRelationVo selfVo = convertToRelationVo(currentMember, "self");
-        selfVo.setDirectChildrenCount(children.size());
-        result.add(selfVo);
-
-        // 4. 添加直接下级
+        // 3. 添加直接下级
         for (Member child : children) {
             MemberRelationVo childVo = convertToRelationVo(child, "child");
             result.add(childVo);
         }
-
-        // 填充代理用户名
-        fillAgentUsernamesForRelations(result);
 
         return result;
     }
@@ -1116,36 +1109,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
 
         MemberRelationVo vo = new MemberRelationVo();
-        vo.setId(member.getId());
         vo.setUsername(member.getUsername());
-        vo.setMobile(member.getMobile());
-        vo.setStatus(member.getStatus());
-        vo.setAccountKind(member.getAccountKind());
-        vo.setVipLevel(member.getVipLevel());
         vo.setAvailableBalance(member.getAvailableBalance());
-        vo.setTaskCommission(member.getTaskCommission());
-        vo.setDownlineCommission(member.getDownlineCommission());
-
-        // 计算总可用余额
-        BigDecimal availableBalance = member.getAvailableBalance() != null ? member.getAvailableBalance() : BigDecimal.ZERO;
-        BigDecimal taskCommission = member.getTaskCommission() != null ? member.getTaskCommission() : BigDecimal.ZERO;
-        vo.setTotalAvailableBalance(availableBalance.add(taskCommission));
-
-        vo.setDepositAmount(member.getDepositAmount());
-        vo.setWithdrawalAmount(member.getWithdrawalAmount());
-        vo.setLastLoginAt(member.getLastLoginAt());
         vo.setCreateAt(member.getCreateAt());
-        vo.setAgentUserId(member.getAgentUserId());
-        vo.setParentMemberId(member.getParentMemberId());
 
         // 设置关系类型
         vo.setRelationType(relationType);
         switch (relationType) {
             case "parent":
                 vo.setRelationTypeDesc("上级");
-                break;
-            case "self":
-                vo.setRelationTypeDesc("自己");
                 break;
             case "child":
                 vo.setRelationTypeDesc("下级");
@@ -1154,17 +1126,13 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 vo.setRelationTypeDesc("未知");
         }
 
-        // 查询上级会员账号
-        if (member.getParentMemberId() != null) {
-            Member parent = this.getById(member.getParentMemberId());
-            if (parent != null) {
-                vo.setParentMemberUsername(parent.getUsername());
+        // 查询归属代理用户名
+        if (member.getAgentUserId() != null) {
+            User agent = userService.getById(member.getAgentUserId());
+            if (agent != null) {
+                vo.setAgentUsername(agent.getUsername());
             }
         }
-
-        // 查询直接下级数量
-        long childrenCount = this.query().eq("parent_member_id", member.getId()).count();
-        vo.setDirectChildrenCount((int) childrenCount);
 
         return vo;
     }
@@ -1172,29 +1140,4 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     /**
      * 为关系列表填充代理用户名
      */
-    private void fillAgentUsernamesForRelations(List<MemberRelationVo> records) {
-        if (records == null || records.isEmpty()) {
-            return;
-        }
-        Set<Long> ids = new HashSet<>();
-        for (MemberRelationVo vo : records) {
-            if (vo.getAgentUserId() != null) {
-                ids.add(vo.getAgentUserId());
-            }
-        }
-        if (ids.isEmpty()) {
-            return;
-        }
-        Map<Long, User> userMap = userService.listByIds(ids).stream()
-                .collect(Collectors.toMap(User::getId, u -> u));
-        for (MemberRelationVo vo : records) {
-            if (vo.getAgentUserId() == null) {
-                continue;
-            }
-            User u = userMap.get(vo.getAgentUserId());
-            if (u != null) {
-                vo.setAgentUsername(u.getUsername());
-            }
-        }
-    }
 }

@@ -34,4 +34,7 @@ public class UpdateMemberDto {
 
     @Schema(description = "账号类型（test 测试 / formal 正式）；传入则更新，不传则不改")
     private String accountKind;
+
+    @Schema(description = "信誉值（0-100）；传入则更新，不传则不改")
+    private Integer reputation;
 }

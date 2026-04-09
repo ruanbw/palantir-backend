@@ -117,7 +117,6 @@ public interface MemberConverter {
     @Mapping(target = "withdrawAddress", ignore = true)
     @Mapping(target = "withdrawCurrency", ignore = true)
     @Mapping(target = "withdrawForbidden", ignore = true)
-    @Mapping(target = "reputation", ignore = true)
     @Mapping(target = "completedTasks", ignore = true)
     @Mapping(target = "chain1", ignore = true)
     @Mapping(target = "chain1Amount", ignore = true)
@@ -136,8 +135,6 @@ public interface MemberConverter {
     @Mapping(target = "agentUsername", ignore = true)
     @Mapping(target = "parentMemberUsername", ignore = true)
     @Mapping(target = "totalAvailableBalance", ignore = true)
-    @Mapping(target = "agentUserId", ignore = true)
-    @Mapping(target = "parentMemberId", ignore = true)
     MemberPageVo toPageVo(Member member);
 
     List<MemberPageVo> toPageVoList(List<Member> records);
