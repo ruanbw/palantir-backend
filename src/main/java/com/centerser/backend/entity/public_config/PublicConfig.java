@@ -172,8 +172,8 @@ public class PublicConfig {
     @Schema(description = "最低工作")
     private long minWork;
 
-    @Schema(description = "最低存款")
-    private long minDeposit;
+    @Schema(description = "最低提现金额（USD）")
+    private long minWithdrawAmount;
 
     @Schema(description = "上级反佣百分比（0-100 整数）")
     private long parentRebatePercent;

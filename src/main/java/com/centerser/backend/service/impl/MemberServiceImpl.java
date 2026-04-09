@@ -512,10 +512,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         //     return Optional.of("请先完成一组任务后再提现");
         // }
 
-        // 3. 最低提现金额判断（使用公共配置中的 minDeposit）
+        // 3. 最低提现金额判断（使用公共配置中的 minWithdrawAmount）
         PublicConfig config = publicConfigService.get();
         BigDecimal minWithdrawAmount = (config != null)
-                ? BigDecimal.valueOf(config.getMinDeposit()) : BigDecimal.ZERO;
+                ? BigDecimal.valueOf(config.getMinWithdrawAmount()) : BigDecimal.ZERO;
         if (amount.compareTo(minWithdrawAmount) < 0) {
             return Optional.of("提现金额不能低于最低提现金额：" + minWithdrawAmount + " USD");
         }
