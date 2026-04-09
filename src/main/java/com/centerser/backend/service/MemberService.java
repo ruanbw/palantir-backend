@@ -7,9 +7,11 @@ import com.centerser.backend.entity.member.dto.MemberChainDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
+import com.centerser.backend.entity.member.vo.MemberRelationVo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 public interface MemberService extends IService<Member> {
@@ -162,4 +164,12 @@ public interface MemberService extends IService<Member> {
      * 需要先调用 fillVipLevelDetail 确保 vipLevelDetail 已填充。
      */
     void fillTaskProgress(MemberDetailVo vo);
+
+    /**
+     * 查询会员的上下级关系列表
+     *
+     * @param memberId 会员ID
+     * @return 上下级关系列表（包含上级、自己、下级）
+     */
+    List<MemberRelationVo> getMemberRelations(Long memberId);
 }

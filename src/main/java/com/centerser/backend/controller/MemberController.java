@@ -16,6 +16,7 @@ import com.centerser.backend.entity.member.dto.SaveMemberDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
+import com.centerser.backend.entity.member.vo.MemberRelationVo;
 import com.centerser.backend.entity.user.User;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.UserService;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Optional;
 import java.time.LocalDate;
 
@@ -349,5 +351,18 @@ public class MemberController {
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         return ApiResult.success("取消成功", vo);
+    }
+
+    @GetMapping("/{id}/relations")
+    @Operation(summary = "查询上下级关系", description = "查询指定会员的上下级关系列表，包含上级、自己和下级")
+    @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "查询会员上下级关系")
+    public ApiResult<List<MemberRelationVo>> getMemberRelations(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Member member = memberService.getById(id);
+        if (member == null) {
+            return ApiResult.error("会员不存在");
+        }
+        List<MemberRelationVo> relations = memberService.getMemberRelations(id);
+        return ApiResult.success(relations);
     }
 }
