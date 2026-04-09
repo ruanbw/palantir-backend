@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.centerser.backend.converter.MemberConverter;
-import com.centerser.backend.converter.VipLevelConverter;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member.MemberAccountKind;
@@ -15,7 +14,7 @@ import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
 import com.centerser.backend.entity.public_config.PublicConfig;
-import com.centerser.backend.entity.viplevel.VipLevel;
+import com.centerser.backend.entity.viplevel.VipLevelEnum;
 import com.centerser.backend.entity.viplevel.vo.VipLevelDetailVo;
 import com.centerser.backend.entity.user.User;
 import com.centerser.backend.entity.member_recharge.MemberRecharge;
@@ -28,7 +27,6 @@ import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawalService;
 import com.centerser.backend.service.PublicConfigService;
 import com.centerser.backend.service.UserService;
-import com.centerser.backend.service.VipLevelService;
 import com.centerser.backend.config.satoken.StpMemberUtil;
 import com.centerser.backend.constant.RedisCacheKeys;
 import com.centerser.backend.utils.EncryptionUtil;
@@ -68,9 +66,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Autowired
     private UserService userService;
-
-    @Autowired
-    private VipLevelService vipLevelService;
 
     @Autowired
     private PublicConfigService publicConfigService;
@@ -505,7 +500,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
      */
     private void applyDefaultsForCreate(Member member, boolean requireInviter) {
         if (member.getVipLevel() == null) {
-            member.setVipLevel(0L);
+            member.setVipLevel(VipLevelEnum.getDefault().getId());
         }
         if (StringUtils.isBlank(member.getTradePassword())) {
             member.setTradePassword(EncryptionUtil.encryptToSalt(DEFAULT_TRADE_PASSWORD));
@@ -735,9 +730,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
         String tier = null;
         if (vo.getVipLevel() != null) {
-            VipLevel level = vipLevelService.getById(vo.getVipLevel());
+            VipLevelEnum level = VipLevelEnum.getById(vo.getVipLevel());
             if (level != null) {
-                vo.setVipLevelDetail(VipLevelConverter.INSTANCE.toDetailVo(level));
+                vo.setVipLevelDetail(convertToDetailVo(level));
                 tier = level.getTier();
             }
         }
@@ -862,25 +857,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (records == null || records.isEmpty()) {
             return;
         }
-        Set<Long> vipIds = new HashSet<>();
-        for (MemberPageVo vo : records) {
-            if (vo.getVipLevel() != null) {
-                vipIds.add(vo.getVipLevel());
-            }
-        }
-        if (vipIds.isEmpty()) {
-            // 全部会员无 vipLevel，仍需写入任务进度默认值
-            for (MemberPageVo vo : records) {
-                vo.setTotalTasks(0L);
-                vo.setTaskProgressPercent("0.00");
-            }
-            return;
-        }
-        List<VipLevel> levels = vipLevelService.listByIds(vipIds);
-        Map<Long, VipLevel> levelEntityMap = levels.stream().collect(Collectors.toMap(VipLevel::getId, Function.identity()));
-        Map<Long, VipLevelDetailVo> detailMap = VipLevelConverter.INSTANCE.toDetailVoList(levels).stream()
-                .collect(Collectors.toMap(VipLevelDetailVo::getId, Function.identity()));
-
         PublicConfig config = publicConfigService.get();
 
         for (MemberPageVo vo : records) {
@@ -889,12 +865,11 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 vo.setTaskProgressPercent("0.00");
                 continue;
             }
-            VipLevelDetailVo detail = detailMap.get(vo.getVipLevel());
-            if (detail != null) {
-                vo.setVipLevelDetail(detail);
+            VipLevelEnum level = VipLevelEnum.getById(vo.getVipLevel());
+            if (level != null) {
+                vo.setVipLevelDetail(convertToDetailVo(level));
             }
-            VipLevel levelEntity = levelEntityMap.get(vo.getVipLevel());
-            String tier = (levelEntity != null) ? levelEntity.getTier() : null;
+            String tier = (level != null) ? level.getTier() : null;
             long total = (config != null && tier != null) ? config.getTaskByTier(tier) : 0L;
             vo.setTotalTasks(total);
             int completed = (vo.getCompletedTasks() != null) ? vo.getCompletedTasks() : 0;
@@ -907,5 +882,20 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 vo.setTaskProgressPercent("0.00");
             }
         }
+    }
+
+    /**
+     * 将VIP等级枚举转换为详情VO
+     */
+    private VipLevelDetailVo convertToDetailVo(VipLevelEnum level) {
+        if (level == null) {
+            return null;
+        }
+        VipLevelDetailVo vo = new VipLevelDetailVo();
+        vo.setId(level.getId());
+        vo.setLevelLabel(level.getLevelLabel());
+        vo.setRemark(level.getRemark());
+        vo.setTier(level.getTier());
+        return vo;
     }
 }
