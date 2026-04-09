@@ -32,7 +32,7 @@ public class SaveMemberDto {
     @Schema(description = "邀请人会员账号（上级会员username，可选）")
     private String inviterMemberUsername;
 
-    @Schema(description = "归属代理账号（t_user.username，可选；不传则默认为admin）")
+    @Schema(description = "归属代理账号（t_user.username，可选）")
     private String agentUsername;
 
     @Schema(description = "VIP等级ID（t_vip_level.id）")

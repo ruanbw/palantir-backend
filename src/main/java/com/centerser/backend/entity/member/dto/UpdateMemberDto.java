@@ -29,7 +29,7 @@ public class UpdateMemberDto {
     @Schema(description = "VIP等级ID（t_vip_level.id）")
     private Long vipLevel;
 
-    @Schema(description = "归属代理账号（t_user.username）；传入则更新，不传则不改")
+    @Schema(description = "归属代理账号（t_user.username）；传入则更新，不传则不改，传空字符串则清空")
     private String agentUsername;
 
     @Schema(description = "账号类型（test 测试 / formal 正式）；传入则更新，不传则不改")

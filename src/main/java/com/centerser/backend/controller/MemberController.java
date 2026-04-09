@@ -114,14 +114,15 @@ public class MemberController {
             member.setParentMemberId(inviter.getId());
         }
 
-        // 处理归属代理（默认admin）
-        String agentUsername = StringUtils.isNotBlank(dto.getAgentUsername())
-                ? StringUtils.trim(dto.getAgentUsername()) : "admin";
-        User agent = userService.getUserByUserName(agentUsername);
-        if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
-            return ApiResult.error("归属代理无效或不可用");
+        // 处理归属代理（可选，不填则为null）
+        if (StringUtils.isNotBlank(dto.getAgentUsername())) {
+            String agentUsername = StringUtils.trim(dto.getAgentUsername());
+            User agent = userService.getUserByUserName(agentUsername);
+            if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
+                return ApiResult.error("归属代理无效或不可用");
+            }
+            member.setAgentUserId(agent.getId());
         }
-        member.setAgentUserId(agent.getId());
 
         if (StringUtils.isBlank(dto.getMobile())) {
             member.setMobile(null);

@@ -11,6 +11,7 @@ import com.centerser.backend.entity.member_recharge_address_change_request.dto.A
 import com.centerser.backend.entity.member_withdraw_config_request.MemberWithdrawConfigRequest;
 import com.centerser.backend.entity.member_withdraw_config_request.dto.ApplyMemberWithdrawConfigRequestDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
+import com.centerser.backend.mapper.OptimizationRecordMapper;
 import com.centerser.backend.service.MemberRechargeAddressChangeRequestService;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawConfigRequestService;
@@ -23,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -36,14 +39,17 @@ public class MemberProfileController {
     private final MemberService memberService;
     private final MemberRechargeAddressChangeRequestService rechargeAddressChangeRequestService;
     private final MemberWithdrawConfigRequestService memberWithdrawConfigRequestService;
+    private final OptimizationRecordMapper optimizationRecordMapper;
 
     public MemberProfileController(
             MemberService memberService,
             MemberRechargeAddressChangeRequestService rechargeAddressChangeRequestService,
-            MemberWithdrawConfigRequestService memberWithdrawConfigRequestService) {
+            MemberWithdrawConfigRequestService memberWithdrawConfigRequestService,
+            OptimizationRecordMapper optimizationRecordMapper) {
         this.memberService = memberService;
         this.rechargeAddressChangeRequestService = rechargeAddressChangeRequestService;
         this.memberWithdrawConfigRequestService = memberWithdrawConfigRequestService;
+        this.optimizationRecordMapper = optimizationRecordMapper;
     }
 
     @GetMapping("/info")
@@ -57,6 +63,13 @@ public class MemberProfileController {
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(member);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
+
+        // 计算今日收益（今日 00:00:00 到 23:59:59）
+        LocalDateTime todayStart = LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime todayEnd = todayStart.plusDays(1);
+        BigDecimal todayProfit = optimizationRecordMapper.sumProfitByMemberIdAndTimeRange(memberId, todayStart, todayEnd);
+        vo.setTodayProfit(todayProfit != null ? todayProfit : BigDecimal.ZERO);
+
         long pendingCount = memberWithdrawConfigRequestService.countPendingByMember(memberId);
         vo.setPendingWithdrawConfigRequestCount(pendingCount);
         if (pendingCount > 0) {

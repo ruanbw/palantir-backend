@@ -338,13 +338,17 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             }
         }
 
-        // 处理归属代理账号（根据username查询并设置agentUserId）
-        if (StringUtils.isNotBlank(dto.getAgentUsername())) {
-            User agent = userService.getUserByUserName(StringUtils.trim(dto.getAgentUsername()));
-            if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
-                return false;
+        // 处理归属代理账号（根据username查询并设置agentUserId）；传空字符串则清空代理
+        if (dto.getAgentUsername() != null) {
+            if (StringUtils.isBlank(dto.getAgentUsername())) {
+                existing.setAgentUserId(null);
+            } else {
+                User agent = userService.getUserByUserName(StringUtils.trim(dto.getAgentUsername()));
+                if (agent == null || !userService.isValidAgentUserId(agent.getId())) {
+                    return false;
+                }
+                existing.setAgentUserId(agent.getId());
             }
-            existing.setAgentUserId(agent.getId());
         }
 
         if (StringUtils.isNotBlank(dto.getPassword())) {
