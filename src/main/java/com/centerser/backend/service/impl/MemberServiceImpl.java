@@ -499,6 +499,27 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("请先设置提现网络、提现币种和提现地址");
         }
 
+        // 1. 信誉分判断：信誉分不足60不能提现
+        Integer reputation = member.getReputation();
+        if (reputation == null || reputation < 60) {
+            return Optional.of("信誉分不足，无法提现");
+        }
+
+        // 2. 任务完成判断：需要先完成一组任务才能提现
+        // TODO: 后续补充具体判断逻辑（检查当前周期已完成任务数是否满足要求）
+        // Integer completedTasks = member.getCompletedTasks();
+        // if (completedTasks == null || completedTasks < 需要完成的任务数) {
+        //     return Optional.of("请先完成一组任务后再提现");
+        // }
+
+        // 3. 最低提现金额判断（使用公共配置中的 minDeposit）
+        PublicConfig config = publicConfigService.get();
+        BigDecimal minWithdrawAmount = (config != null)
+                ? BigDecimal.valueOf(config.getMinDeposit()) : BigDecimal.ZERO;
+        if (amount.compareTo(minWithdrawAmount) < 0) {
+            return Optional.of("提现金额不能低于最低提现金额：" + minWithdrawAmount + " USD");
+        }
+
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
         BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
         BigDecimal totalAvail = availBalance.add(taskCommission);
