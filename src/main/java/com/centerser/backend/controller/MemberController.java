@@ -51,10 +51,13 @@ public class MemberController {
 
     private final MemberService memberService;
     private final UserService userService;
+    private final com.centerser.backend.service.MemberTaskService memberTaskService;
 
-    public MemberController(MemberService memberService, UserService userService) {
+    public MemberController(MemberService memberService, UserService userService,
+            com.centerser.backend.service.MemberTaskService memberTaskService) {
         this.memberService = memberService;
         this.userService = userService;
+        this.memberTaskService = memberTaskService;
     }
 
     @GetMapping
@@ -364,5 +367,18 @@ public class MemberController {
         }
         List<MemberRelationVo> relations = memberService.getMemberRelations(id);
         return ApiResult.success(relations);
+    }
+
+    @PostMapping("/{id}/task-progress/reset")
+    @Operation(summary = "重置任务进度", description = "后台为指定会员重置任务进度（仅当进度>0%且<100%时可重置）")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台重置会员任务进度")
+    public ApiResult<Void> resetMemberTaskProgress(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Member member = memberService.getById(id);
+        if (member == null) {
+            return ApiResult.error("会员不存在");
+        }
+        memberTaskService.resetTaskProgress(id);
+        return ApiResult.success(null);
     }
 }

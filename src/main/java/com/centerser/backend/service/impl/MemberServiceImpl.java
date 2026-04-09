@@ -25,6 +25,7 @@ import com.centerser.backend.mapper.MemberMapper;
 import com.centerser.backend.service.MemberCheckInLogService;
 import com.centerser.backend.service.MemberRechargeService;
 import com.centerser.backend.service.MemberService;
+import com.centerser.backend.service.MemberTaskService;
 import com.centerser.backend.service.MemberWithdrawalService;
 import com.centerser.backend.service.NetworkAddressService;
 import com.centerser.backend.service.PublicConfigService;
@@ -81,6 +82,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Autowired
     private NetworkAddressService networkAddressService;
+
+    @Autowired
+    private MemberTaskService memberTaskService;
 
     private static final String BACKEND_RECHARGE_TYPE = "后台充值";
 
@@ -514,12 +518,11 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("信誉分不足，无法提现");
         }
 
-        // 2. 任务完成判断：需要先完成一组任务才能提现
-        // TODO: 后续补充具体判断逻辑（检查当前周期已完成任务数是否满足要求）
-        // Integer completedTasks = member.getCompletedTasks();
-        // if (completedTasks == null || completedTasks < 需要完成的任务数) {
-        //     return Optional.of("请先完成一组任务后再提现");
-        // }
+        // 2. 任务完成判断：需要完成过至少一组任务才能提现
+        Integer completedTaskGroups = member.getCompletedTaskGroups();
+        if (completedTaskGroups == null || completedTaskGroups == 0) {
+            return Optional.of("请先完成一组任务后再提现");
+        }
 
         // 3. 最低提现金额判断（使用公共配置中的 minWithdrawAmount）
         PublicConfig config = publicConfigService.get();
@@ -618,6 +621,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
         if (member.getCompletedTasks() == null) {
             member.setCompletedTasks(0);
+        }
+        if (member.getCompletedTaskGroups() == null) {
+            member.setCompletedTaskGroups(0);
         }
         if (member.getComboCount() == null) {
             member.setComboCount(0);

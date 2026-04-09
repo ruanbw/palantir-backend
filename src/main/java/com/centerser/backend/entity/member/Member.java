@@ -126,6 +126,12 @@ public class Member extends BaseEntity {
     private Integer completedTasks;
 
     /**
+     * 已完成任务组数（历史累计完成多少组任务）
+     */
+    @TableField("completed_task_groups")
+    private Integer completedTaskGroups;
+
+    /**
      * 连单槽位 1（第 N 单的单号/标识）
      */
     @TableField("chain1")
