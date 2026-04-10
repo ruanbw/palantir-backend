@@ -79,11 +79,14 @@ public class MemberTaskServiceImpl implements MemberTaskService {
             availableBalance = BigDecimal.ZERO;
         }
 
-        // 判断条件：余额>=100、任务进度<100%
+        // 判断条件：未被禁止任务、余额>=100、任务进度<100%
         boolean canOptimize = true;
         String cannotReason = null;
 
-        if (availableBalance.compareTo(new BigDecimal("100")) < 0) {
+        if (Boolean.TRUE.equals(member.getTaskForbidden())) {
+            canOptimize = false;
+            cannotReason = "任务已被禁止，请联系客服";
+        } else if (availableBalance.compareTo(new BigDecimal("100")) < 0) {
             canOptimize = false;
             cannotReason = "余额不足100，无法优化";
         } else if (totalTasks > 0 && completedTasks >= totalTasks) {
@@ -111,17 +114,6 @@ public class MemberTaskServiceImpl implements MemberTaskService {
         Integer completedTasks = member.getCompletedTasks();
         if (completedTasks == null || completedTasks == 0) {
             throw new RuntimeException("当前没有进行中的任务，无需重置");
-        }
-
-        // 获取任务配置
-        PublicConfig config = publicConfigService.get();
-        VipLevelEnum vipLevel = VipLevelEnum.getById(member.getVipLevel());
-        String tier = (vipLevel != null) ? vipLevel.getTier() : null;
-        long totalTasks = (config != null && tier != null) ? config.getTaskByTier(tier) : 0L;
-
-        // 检查是否已完成当前任务组
-        if (totalTasks > 0 && completedTasks >= totalTasks) {
-            throw new RuntimeException("已完成当前任务组，无需重置");
         }
 
         // 重置任务进度
@@ -181,9 +173,10 @@ public class MemberTaskServiceImpl implements MemberTaskService {
         int newTaskGroups = currentTaskGroups;
 
         // 检查是否完成任务组
-        while (totalTasks > 0 && newCompleted >= totalTasks) {
+        if (totalTasks > 0 && newCompleted >= totalTasks) {
             newTaskGroups++;
-            newCompleted -= (int) totalTasks;
+            // 不再自动清零 completedTasks，保持完成状态
+            // 会员需通过重置API手动重置后才能继续优化
         }
 
         // 更新会员任务进度

@@ -7,7 +7,6 @@ import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member.dto.AdminMemberRechargeAddressDto;
-import com.centerser.backend.entity.member.dto.AdminMemberWithdrawAddressDto;
 import com.centerser.backend.entity.member.dto.MemberBalanceAdjustDto;
 import com.centerser.backend.entity.member.dto.MemberChainDto;
 import com.centerser.backend.entity.member.dto.MemberComboCountDto;
@@ -186,31 +185,6 @@ public class MemberController {
         return ApiResult.success("设置成功", vo);
     }
 
-    @PostMapping("/{id}/withdraw-address")
-    @Operation(summary = "设置提现地址", description = "后台为指定会员设置提现网络、提现币种与提现地址")
-    @Transactional(rollbackFor = Exception.class)
-    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台设置会员提现地址")
-    public ApiResult<MemberDetailVo> setWithdrawAddress(
-            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
-            @Valid @RequestBody AdminMemberWithdrawAddressDto dto) {
-        Member existing = memberService.getById(id);
-        if (existing == null) {
-            return ApiResult.error("会员不存在");
-        }
-        String wn = dto.getWithdrawNetwork() == null ? null : dto.getWithdrawNetwork().trim();
-        String wc = dto.getWithdrawCurrency() == null ? null : dto.getWithdrawCurrency().trim();
-        String wa = dto.getWithdrawAddress() == null ? null : dto.getWithdrawAddress().trim();
-        Optional<String> err = memberService.updateWithdrawConfig(id, wn, wc, wa);
-        if (err.isPresent()) {
-            return ApiResult.error(err.get());
-        }
-        Member updated = memberService.getById(id);
-        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
-        memberService.fillAgentUsername(vo);
-        memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("设置成功", vo);
-    }
-
     @PostMapping("/{id}/balance-adjust")
     @Operation(summary = "后台加扣款", description = "金额为正：写入充值管理并增加可用余额；金额为负：写入提现管理并扣减可用余额")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台会员余额加扣款")
@@ -300,6 +274,23 @@ public class MemberController {
         return ApiResult.success("操作成功", vo);
     }
 
+    @PostMapping("/{id}/task-forbidden/toggle")
+    @Operation(summary = "切换禁止任务", description = "在禁止/允许会员创建优化间切换；禁止后会员无法创建优化")
+    @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "切换会员禁止任务状态")
+    @RequireAgentPermission("member:task:toggle")
+    public ApiResult<MemberDetailVo> toggleTaskForbidden(
+            @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        Optional<String> err = memberService.toggleTaskForbidden(id);
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        Member updated = memberService.getById(id);
+        MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
+        memberService.fillAgentUsername(vo);
+        memberService.fillVipLevelDetail(vo);
+        return ApiResult.success("操作成功", vo);
+    }
+
     @PostMapping("/{id}/chain")
     @Operation(summary = "设置连单", description = "后台为指定会员设置连单槽位（1-3）及对应金额与版本")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台设置会员连单")
@@ -364,7 +355,7 @@ public class MemberController {
     }
 
     @PostMapping("/{id}/task-progress/reset")
-    @Operation(summary = "重置任务进度", description = "后台为指定会员重置任务进度（仅当进度>0%且<100%时可重置）")
+    @Operation(summary = "重置任务进度", description = "后台为指定会员重置任务进度（进度>0%时可重置，包括100%进度）")
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台重置会员任务进度")
     public ApiResult<Void> resetMemberTaskProgress(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {

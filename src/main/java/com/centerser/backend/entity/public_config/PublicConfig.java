@@ -1,20 +1,25 @@
 package com.centerser.backend.entity.public_config;
 
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.centerser.backend.entity.common.BaseEntity;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
 
 /**
- * 公共配置（Redis 读写对象；后续在此扩展业务字段）
+ * 公共配置（MySQL 存储）
  *
  * @author rbw
  * @since 2026-03-27
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("t_public_config")
 @Schema(description = "公共配置")
-public class PublicConfig {
+public class PublicConfig extends BaseEntity {
 
     /**
      * 充值提示（展示给用户）
@@ -34,180 +39,180 @@ public class PublicConfig {
     // =========================
 
     @Schema(description = "lv1 任务总数")
-    private long lv1Task;
+    private Long lv1Task;
 
     @Schema(description = "lv2 任务总数")
-    private long lv2Task;
+    private Long lv2Task;
 
     @Schema(description = "lv3 任务总数")
-    private long lv3Task;
+    private Long lv3Task;
 
     @Schema(description = "lv4 任务总数")
-    private long lv4Task;
+    private Long lv4Task;
 
-    @Schema(description = "lv1 佣金比例百分比（0-100 整数）")
-    private long lv1CommissionPercent;
+    @Schema(description = "lv1 佣金比例百分比（0-100）")
+    private BigDecimal lv1CommissionPercent;
 
-    @Schema(description = "lv2 佣金比例百分比（0-100 整数）")
-    private long lv2CommissionPercent;
+    @Schema(description = "lv2 佣金比例百分比（0-100）")
+    private BigDecimal lv2CommissionPercent;
 
-    @Schema(description = "lv3 佣金比例百分比（0-100 整数）")
-    private long lv3CommissionPercent;
+    @Schema(description = "lv3 佣金比例百分比（0-100）")
+    private BigDecimal lv3CommissionPercent;
 
-    @Schema(description = "lv4 佣金比例百分比（0-100 整数）")
-    private long lv4CommissionPercent;
+    @Schema(description = "lv4 佣金比例百分比（0-100）")
+    private BigDecimal lv4CommissionPercent;
 
     @Schema(description = "lv1 购买制（0=否，1=是）")
-    private long lv1PurchaseRequired;
+    private Long lv1PurchaseRequired;
 
     @Schema(description = "lv2 购买制（0=否，1=是）")
-    private long lv2PurchaseRequired;
+    private Long lv2PurchaseRequired;
 
     @Schema(description = "lv3 购买制（0=否，1=是）")
-    private long lv3PurchaseRequired;
+    private Long lv3PurchaseRequired;
 
     @Schema(description = "lv4 购买制（0=否，1=是）")
-    private long lv4PurchaseRequired;
+    private Long lv4PurchaseRequired;
 
-    @Schema(description = "lv1 最高任务数")
-    private long lv1TaskMax;
+    @Schema(description = "lv1 最大提现金额（USD）")
+    private Long lv1MaxWithdrawAmount;
 
-    @Schema(description = "lv2 最高任务数")
-    private long lv2TaskMax;
+    @Schema(description = "lv2 最大提现金额（USD）")
+    private Long lv2MaxWithdrawAmount;
 
-    @Schema(description = "lv3 最高任务数")
-    private long lv3TaskMax;
+    @Schema(description = "lv3 最大提现金额（USD）")
+    private Long lv3MaxWithdrawAmount;
 
-    @Schema(description = "lv4 最高任务数")
-    private long lv4TaskMax;
+    @Schema(description = "lv4 最大提现金额（USD）")
+    private Long lv4MaxWithdrawAmount;
 
     @JsonAlias("lv1SpecialTaskHtml")
     @Schema(description = "lv1 特殊任务")
-    private long lv1SpecialTask;
+    private Long lv1SpecialTask;
 
     @JsonAlias("lv2SpecialTaskHtml")
     @Schema(description = "lv2 特殊任务")
-    private long lv2SpecialTask;
+    private Long lv2SpecialTask;
 
     @JsonAlias("lv3SpecialTaskHtml")
     @Schema(description = "lv3 特殊任务")
-    private long lv3SpecialTask;
+    private Long lv3SpecialTask;
 
     @JsonAlias("lv4SpecialTaskHtml")
     @Schema(description = "lv4 特殊任务")
-    private long lv4SpecialTask;
+    private Long lv4SpecialTask;
 
     // =========================
     // s1-s4 配置
     // =========================
 
     @Schema(description = "s1 任务总数")
-    private long s1Task;
+    private Long s1Task;
 
     @Schema(description = "s2 任务总数")
-    private long s2Task;
+    private Long s2Task;
 
     @Schema(description = "s3 任务总数")
-    private long s3Task;
+    private Long s3Task;
 
     @Schema(description = "s4 任务总数")
-    private long s4Task;
+    private Long s4Task;
 
-    @Schema(description = "s1 佣金比例百分比（0-100 整数）")
-    private long s1CommissionPercent;
+    @Schema(description = "s1 佣金比例百分比（0-100）")
+    private BigDecimal s1CommissionPercent;
 
-    @Schema(description = "s2 佣金比例百分比（0-100 整数）")
-    private long s2CommissionPercent;
+    @Schema(description = "s2 佣金比例百分比（0-100）")
+    private BigDecimal s2CommissionPercent;
 
-    @Schema(description = "s3 佣金比例百分比（0-100 整数）")
-    private long s3CommissionPercent;
+    @Schema(description = "s3 佣金比例百分比（0-100）")
+    private BigDecimal s3CommissionPercent;
 
-    @Schema(description = "s4 佣金比例百分比（0-100 整数）")
-    private long s4CommissionPercent;
+    @Schema(description = "s4 佣金比例百分比（0-100）")
+    private BigDecimal s4CommissionPercent;
 
     @Schema(description = "s1 购买制（0=否，1=是）")
-    private long s1PurchaseRequired;
+    private Long s1PurchaseRequired;
 
     @Schema(description = "s2 购买制（0=否，1=是）")
-    private long s2PurchaseRequired;
+    private Long s2PurchaseRequired;
 
     @Schema(description = "s3 购买制（0=否，1=是）")
-    private long s3PurchaseRequired;
+    private Long s3PurchaseRequired;
 
     @Schema(description = "s4 购买制（0=否，1=是）")
-    private long s4PurchaseRequired;
+    private Long s4PurchaseRequired;
 
-    @Schema(description = "s1 最高任务数")
-    private long s1TaskMax;
+    @Schema(description = "s1 最大提现金额（USD）")
+    private Long s1MaxWithdrawAmount;
 
-    @Schema(description = "s2 最高任务数")
-    private long s2TaskMax;
+    @Schema(description = "s2 最大提现金额（USD）")
+    private Long s2MaxWithdrawAmount;
 
-    @Schema(description = "s3 最高任务数")
-    private long s3TaskMax;
+    @Schema(description = "s3 最大提现金额（USD）")
+    private Long s3MaxWithdrawAmount;
 
-    @Schema(description = "s4 最高任务数")
-    private long s4TaskMax;
+    @Schema(description = "s4 最大提现金额（USD）")
+    private Long s4MaxWithdrawAmount;
 
     @JsonAlias("s1SpecialTaskHtml")
     @Schema(description = "s1 特殊任务")
-    private long s1SpecialTask;
+    private Long s1SpecialTask;
 
     @JsonAlias("s2SpecialTaskHtml")
     @Schema(description = "s2 特殊任务")
-    private long s2SpecialTask;
+    private Long s2SpecialTask;
 
     @JsonAlias("s3SpecialTaskHtml")
     @Schema(description = "s3 特殊任务")
-    private long s3SpecialTask;
+    private Long s3SpecialTask;
 
     @JsonAlias("s4SpecialTaskHtml")
     @Schema(description = "s4 特殊任务")
-    private long s4SpecialTask;
+    private Long s4SpecialTask;
 
     // =========================
     // 通用配置
     // =========================
 
     @Schema(description = "最低工作")
-    private long minWork;
+    private Long minWork;
 
     @Schema(description = "最低提现金额（USD）")
-    private long minWithdrawAmount;
+    private Long minWithdrawAmount;
 
-    @Schema(description = "上级反佣百分比（0-100 整数）")
-    private long parentRebatePercent;
+    @Schema(description = "上级反佣百分比（0-100）")
+    private BigDecimal parentRebatePercent;
 
     @JsonAlias("registerGuideHtml")
     @Schema(description = "注册引导")
     private String registerGuide;
 
-    @Schema(description = "商品低比重百分比（0-100 整数）")
-    private long productLowWeightPercent;
+    @Schema(description = "商品低比重百分比（0-100）")
+    private BigDecimal productLowWeightPercent;
 
-    @Schema(description = "商品高百分比（0-100 整数）")
-    private long productHighPercent;
+    @Schema(description = "商品高百分比（0-100）")
+    private BigDecimal productHighPercent;
 
     // =========================
     // 弹窗（1-3）
     // =========================
 
     @Schema(description = "弹窗1 是否弹出")
-    private boolean popup1Enabled;
+    private Boolean popup1Enabled;
 
     @JsonAlias("popup1Html")
     @Schema(description = "弹窗1 内容")
     private String popup1Content;
 
     @Schema(description = "弹窗2 是否弹出")
-    private boolean popup2Enabled;
+    private Boolean popup2Enabled;
 
     @JsonAlias("popup2Html")
     @Schema(description = "弹窗2 内容")
     private String popup2Content;
 
     @Schema(description = "弹窗3 是否弹出")
-    private boolean popup3Enabled;
+    private Boolean popup3Enabled;
 
     @JsonAlias("popup3Html")
     @Schema(description = "弹窗3 内容")
@@ -240,14 +245,33 @@ public class PublicConfig {
     public long getTaskByTier(String tier) {
         if (tier == null) return 0;
         return switch (tier) {
-            case "lv1" -> lv1Task;
-            case "lv2" -> lv2Task;
-            case "lv3" -> lv3Task;
-            case "lv4" -> lv4Task;
-            case "s1" -> s1Task;
-            case "s2" -> s2Task;
-            case "s3" -> s3Task;
-            case "s4" -> s4Task;
+            case "lv1" -> lv1Task != null ? lv1Task : 0;
+            case "lv2" -> lv2Task != null ? lv2Task : 0;
+            case "lv3" -> lv3Task != null ? lv3Task : 0;
+            case "lv4" -> lv4Task != null ? lv4Task : 0;
+            case "s1" -> s1Task != null ? s1Task : 0;
+            case "s2" -> s2Task != null ? s2Task : 0;
+            case "s3" -> s3Task != null ? s3Task : 0;
+            case "s4" -> s4Task != null ? s4Task : 0;
+            default -> 0;
+        };
+    }
+
+    /**
+     * 根据档位键获取对应的最大提现金额（USD）。
+     * tier 取值：lv1/lv2/lv3/lv4/s1/s2/s3/s4；未匹配时返回 0。
+     */
+    public long getMaxWithdrawAmountByTier(String tier) {
+        if (tier == null) return 0;
+        return switch (tier) {
+            case "lv1" -> lv1MaxWithdrawAmount != null ? lv1MaxWithdrawAmount : 0;
+            case "lv2" -> lv2MaxWithdrawAmount != null ? lv2MaxWithdrawAmount : 0;
+            case "lv3" -> lv3MaxWithdrawAmount != null ? lv3MaxWithdrawAmount : 0;
+            case "lv4" -> lv4MaxWithdrawAmount != null ? lv4MaxWithdrawAmount : 0;
+            case "s1" -> s1MaxWithdrawAmount != null ? s1MaxWithdrawAmount : 0;
+            case "s2" -> s2MaxWithdrawAmount != null ? s2MaxWithdrawAmount : 0;
+            case "s3" -> s3MaxWithdrawAmount != null ? s3MaxWithdrawAmount : 0;
+            case "s4" -> s4MaxWithdrawAmount != null ? s4MaxWithdrawAmount : 0;
             default -> 0;
         };
     }

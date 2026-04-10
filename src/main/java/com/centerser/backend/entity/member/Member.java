@@ -66,6 +66,12 @@ public class Member extends BaseEntity {
     private Boolean withdrawForbidden;
 
     /**
+     * 是否禁止会员任务（创建优化）
+     */
+    @TableField("task_forbidden")
+    private Boolean taskForbidden;
+
+    /**
      * 账号类型：test 测试；formal 正式
      */
     @TableField("account_kind")

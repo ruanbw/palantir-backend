@@ -37,4 +37,16 @@ public class UpdateMemberDto {
 
     @Schema(description = "信誉值（0-100）；传入则更新，不传则不改")
     private Integer reputation;
+
+    @Size(max = 64, message = "提现网络长度不能超过64个字符")
+    @Schema(description = "提现网络（传空或null表示清空）")
+    private String withdrawNetwork;
+
+    @Size(max = 32, message = "提现币种长度不能超过32个字符")
+    @Schema(description = "提现币种（传空或null表示清空）")
+    private String withdrawCurrency;
+
+    @Size(max = 128, message = "提现地址长度不能超过128个字符")
+    @Schema(description = "提现地址（传空或null表示清空）")
+    private String withdrawAddress;
 }

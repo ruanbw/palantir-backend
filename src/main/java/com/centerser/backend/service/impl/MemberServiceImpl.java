@@ -366,6 +366,16 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             existing.setReputation(dto.getReputation());
         }
 
+        if (dto.getWithdrawNetwork() != null) {
+            existing.setWithdrawNetwork(StringUtils.isBlank(dto.getWithdrawNetwork()) ? null : dto.getWithdrawNetwork().trim());
+        }
+        if (dto.getWithdrawCurrency() != null) {
+            existing.setWithdrawCurrency(StringUtils.isBlank(dto.getWithdrawCurrency()) ? null : dto.getWithdrawCurrency().trim());
+        }
+        if (dto.getWithdrawAddress() != null) {
+            existing.setWithdrawAddress(StringUtils.isBlank(dto.getWithdrawAddress()) ? null : dto.getWithdrawAddress().trim());
+        }
+
         return this.updateById(existing);
     }
 
@@ -444,29 +454,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Optional<String> updateWithdrawConfig(Long memberId, String withdrawNetwork, String withdrawCurrency,
-            String withdrawAddress) {
-        if (memberId == null) {
-            return Optional.of("参数无效");
-        }
-        if (StringUtils.isBlank(withdrawNetwork) || StringUtils.isBlank(withdrawCurrency)
-                || StringUtils.isBlank(withdrawAddress)) {
-            return Optional.of("提现网络、提现币种和提现地址不能为空");
-        }
-        Member member = this.getById(memberId);
-        if (member == null) {
-            return Optional.of("会员不存在");
-        }
-        Member patch = new Member();
-        patch.setId(memberId);
-        patch.setWithdrawNetwork(withdrawNetwork.trim());
-        patch.setWithdrawCurrency(withdrawCurrency.trim());
-        patch.setWithdrawAddress(withdrawAddress.trim());
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminUpdateRechargeAddress(Long memberId, String rechargeNetwork,
             String rechargeAddress) {
         if (memberId == null) {
@@ -535,6 +522,22 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 ? BigDecimal.valueOf(config.getMinWithdrawAmount()) : BigDecimal.ZERO;
         if (amount.compareTo(minWithdrawAmount) < 0) {
             return Optional.of("提现金额不能低于最低提现金额：" + minWithdrawAmount + " USD");
+        }
+
+        // 4. VIP等级最大提现额度判断
+        Long vipLevel = member.getVipLevel();
+        VipLevelEnum vipLevelEnum = VipLevelEnum.getById(vipLevel);
+        if (vipLevelEnum != null && config != null) {
+            String tier = vipLevelEnum.getTier();
+            long maxWithdrawAmount = config.getMaxWithdrawAmountByTier(tier);
+            if (maxWithdrawAmount > 0) {
+                BigDecimal currentWithdrawal = member.getWithdrawalAmount() == null
+                        ? BigDecimal.ZERO : member.getWithdrawalAmount();
+                BigDecimal totalAfterWithdraw = currentWithdrawal.add(amount);
+                if (totalAfterWithdraw.compareTo(BigDecimal.valueOf(maxWithdrawAmount)) > 0) {
+                    return Optional.of("累计提现金额已达该等级上限：" + maxWithdrawAmount + " USD");
+                }
+            }
         }
 
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
@@ -723,24 +726,44 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     }
 
     @Override
-    public void startWithdrawGrabShift() {
-        stringRedisTemplate.opsForValue().set(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON, Boolean.TRUE.toString());
+    public Optional<String> toggleTaskForbidden(Long memberId) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        Member existing = this.getById(memberId);
+        if (existing == null) {
+            return Optional.of("会员不存在");
+        }
+        boolean forbidden = Boolean.TRUE.equals(existing.getTaskForbidden());
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setTaskForbidden(!forbidden);
+        patch.setUpdateAt(LocalDateTime.now());
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public int endWithdrawGrabShift() {
+    public void startWithdrawGrabShift() {
+        // 上班时清空所有会员的充值地址
         LocalDateTime now = LocalDateTime.now();
         LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
         uw.set(Member::getRechargeNetwork, null);
         uw.set(Member::getRechargeAddress, null);
         uw.set(Member::getUpdateAt, now);
-        int n = baseMapper.update(null, uw);
-        stringRedisTemplate.opsForValue().set(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON, Boolean.FALSE.toString());
-        return n;
+        baseMapper.update(null, uw);
+        // 设置上班标记
+        stringRedisTemplate.opsForValue().set(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON, Boolean.TRUE.toString());
     }
 
-    private boolean isWithdrawGrabShiftOn() {
+    @Override
+    public int endWithdrawGrabShift() {
+        stringRedisTemplate.opsForValue().set(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON, Boolean.FALSE.toString());
+        return 0;
+    }
+
+    @Override
+    public boolean isWithdrawGrabShiftOn() {
         String v = stringRedisTemplate.opsForValue().get(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON);
         return Boolean.parseBoolean(v);
     }

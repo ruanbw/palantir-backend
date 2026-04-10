@@ -15,14 +15,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 公共配置（Redis）
+ * 公共配置（MySQL）
  *
  * @author rbw
  * @since 2026-03-27
  */
 @RestController
 @RequestMapping("/public-config")
-@Tag(name = "公共配置", description = "公共配置 Redis 读写")
+@Tag(name = "公共配置", description = "公共配置 MySQL 读写")
 public class PublicConfigController {
 
     private final PublicConfigService publicConfigService;
@@ -33,15 +33,15 @@ public class PublicConfigController {
 
     @SaIgnore
     @GetMapping
-    @Operation(summary = "获取公共配置", description = "从 Redis 读取公共配置，无数据时返回空对象（无需登录）")
-    @OperationLogAnnotation(module = "公共配置", type = "QUERY", description = "从 Redis 获取公共配置")
+    @Operation(summary = "获取公共配置", description = "从 MySQL 读取公共配置，无数据时返回空对象（无需登录）")
+    @OperationLogAnnotation(module = "公共配置", type = "QUERY", description = "从 MySQL 获取公共配置")
     public ApiResult<PublicConfig> get() {
         return ApiResult.success(publicConfigService.get());
     }
 
     @PutMapping
-    @Operation(summary = "保存公共配置", description = "将公共配置写入 Redis")
-    @OperationLogAnnotation(module = "公共配置", type = "UPDATE", description = "保存公共配置到 Redis")
+    @Operation(summary = "保存公共配置", description = "将公共配置写入 MySQL")
+    @OperationLogAnnotation(module = "公共配置", type = "UPDATE", description = "保存公共配置到 MySQL")
     public ApiResult<Void> save(@RequestBody PublicConfig body) {
         publicConfigService.save(body);
         return ApiResult.success("保存成功");

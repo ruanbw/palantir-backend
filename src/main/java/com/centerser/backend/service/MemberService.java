@@ -62,14 +62,6 @@ public interface MemberService extends IService<Member> {
     Optional<String> changeLoginPassword(Long memberId, String oldPassword, String newPassword);
 
     /**
-     * 当前会员设置提现网络、提现币种与提现地址
-     *
-     * @return empty 表示成功，否则为错误原因文案
-     */
-    Optional<String> updateWithdrawConfig(Long memberId, String withdrawNetwork, String withdrawCurrency,
-            String withdrawAddress);
-
-    /**
      * 后台为会员设置充值网络与充值地址
      *
      * @return empty 表示成功，否则为错误原因文案
@@ -127,6 +119,13 @@ public interface MemberService extends IService<Member> {
     Optional<String> toggleWithdrawForbidden(Long memberId);
 
     /**
+     * 切换「禁止任务」标记（禁止会员创建优化）
+     *
+     * @return empty 表示成功，否则为错误原因
+     */
+    Optional<String> toggleTaskForbidden(Long memberId);
+
+    /**
      * 提款抢单上班：Redis 标记为允许全局会员主动提现（单会员「禁止提现」仍优先）。
      */
     void startWithdrawGrabShift();
@@ -137,6 +136,11 @@ public interface MemberService extends IService<Member> {
      * @return 受影响的会员行数
      */
     int endWithdrawGrabShift();
+
+    /**
+     * 查询提款抢单是否处于上班状态
+     */
+    boolean isWithdrawGrabShiftOn();
 
     /**
      * 后台设置/更新会员连单（槽位、金额、版本）。

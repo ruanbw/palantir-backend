@@ -3,6 +3,7 @@ package com.centerser.backend.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.centerser.backend.entity.common.Page;
+import com.centerser.backend.constant.RedisCacheKeys;
 import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member_withdraw_config_request.MemberWithdrawConfigRequest;
 import com.centerser.backend.entity.member_withdraw_config_request.vo.MemberWithdrawConfigRequestPageVo;
@@ -12,6 +13,7 @@ import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawConfigRequestService;
 import com.centerser.backend.service.UserService;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,15 +39,23 @@ public class MemberWithdrawConfigRequestServiceImpl
 
     private final MemberService memberService;
     private final UserService userService;
+    private final StringRedisTemplate stringRedisTemplate;
 
-    public MemberWithdrawConfigRequestServiceImpl(MemberService memberService, UserService userService) {
+    public MemberWithdrawConfigRequestServiceImpl(MemberService memberService, UserService userService, StringRedisTemplate stringRedisTemplate) {
         this.memberService = memberService;
         this.userService = userService;
+        this.stringRedisTemplate = stringRedisTemplate;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> applyByMember(Long memberId, String applyNetwork, String applyCurrency, String applyAddress) {
+        // 检查上班状态
+        String shiftFlag = stringRedisTemplate.opsForValue().get(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON);
+        if (!Boolean.parseBoolean(shiftFlag)) {
+            return Optional.of("暂时无法申请提现钱包设置，请稍后再试");
+        }
+
         if (memberId == null) {
             return Optional.of("参数无效");
         }

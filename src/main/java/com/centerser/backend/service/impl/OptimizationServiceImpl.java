@@ -14,6 +14,7 @@ import com.centerser.backend.entity.public_config.PublicConfig;
 import com.centerser.backend.entity.viplevel.VipLevelEnum;
 import com.centerser.backend.mapper.MemberMapper;
 import com.centerser.backend.mapper.OptimizationRecordMapper;
+import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberTaskService;
 import com.centerser.backend.service.OptimizationService;
 import com.centerser.backend.service.ProductService;
@@ -42,6 +43,9 @@ public class OptimizationServiceImpl implements OptimizationService {
     private MemberMapper memberMapper;
 
     @Autowired
+    private MemberService memberService;
+
+    @Autowired
     private MemberTaskService memberTaskService;
 
     @Autowired
@@ -57,6 +61,11 @@ public class OptimizationServiceImpl implements OptimizationService {
         Member member = memberMapper.selectById(memberId);
         if (member == null) {
             throw new RuntimeException("会员不存在");
+        }
+
+        // 2. 验证上班状态
+        if (!memberService.isWithdrawGrabShiftOn()) {
+            throw new RuntimeException("暂时无法进行优化，请稍后再试");
         }
 
         // 2. 验证余额 >= 100
@@ -238,33 +247,35 @@ public class OptimizationServiceImpl implements OptimizationService {
      * 根据VIP等级和商品价格计算利润
      */
     private BigDecimal calculateProfit(Long vipLevelId, BigDecimal productPrice) {
-        int commissionRate = getCommissionRate(vipLevelId);
+        BigDecimal commissionRate = getCommissionRate(vipLevelId);
         return productPrice
-                .multiply(BigDecimal.valueOf(commissionRate))
+                .multiply(commissionRate)
                 .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
     }
 
     /**
      * 获取VIP等级对应的佣金比例
      */
-    private int getCommissionRate(Long vipLevelId) {
+    private BigDecimal getCommissionRate(Long vipLevelId) {
         PublicConfig config = publicConfigService.get();
         if (config == null) {
-            return 0;
+            return BigDecimal.ZERO;
         }
 
         VipLevelEnum vipLevel = VipLevelEnum.getById(vipLevelId);
         if (vipLevel == null) {
-            return 0;
+            return BigDecimal.ZERO;
         }
 
-        return switch (vipLevel.getTier()) {
-            case "lv1" -> (int) config.getLv1CommissionPercent();
-            case "lv2" -> (int) config.getLv2CommissionPercent();
-            case "lv3" -> (int) config.getLv3CommissionPercent();
-            case "lv4" -> (int) config.getLv4CommissionPercent();
-            default -> 0;
+        BigDecimal rate = switch (vipLevel.getTier()) {
+            case "lv1" -> config.getLv1CommissionPercent();
+            case "lv2" -> config.getLv2CommissionPercent();
+            case "lv3" -> config.getLv3CommissionPercent();
+            case "lv4" -> config.getLv4CommissionPercent();
+            default -> BigDecimal.ZERO;
         };
+
+        return rate != null ? rate : BigDecimal.ZERO;
     }
 
     /**

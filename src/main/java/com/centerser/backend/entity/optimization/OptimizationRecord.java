@@ -44,7 +44,7 @@ public class OptimizationRecord extends BaseEntity {
 
     @Schema(description = "佣金比例(%)")
     @TableField("commission_rate")
-    private Integer commissionRate;
+    private BigDecimal commissionRate;
 
     @Schema(description = "状态: submitted-已提交, completed-已完成")
     private String status;

@@ -1,11 +1,11 @@
 package com.centerser.backend.service;
 
 import com.centerser.backend.entity.public_config.PublicConfig;
-import org.springframework.data.redis.core.RedisTemplate;
+import com.centerser.backend.mapper.PublicConfigMapper;
 import org.springframework.stereotype.Service;
 
 /**
- * 公共配置（Redis）读写
+ * 公共配置（MySQL）读写
  *
  * @author rbw
  * @since 2026-03-27
@@ -13,30 +13,31 @@ import org.springframework.stereotype.Service;
 @Service
 public class PublicConfigService {
 
-    private static final String REDIS_KEY_PUBLIC_CONFIG = "app:public-config";
+    private static final Long CONFIG_ID = 1L;
 
-    private final RedisTemplate<String, PublicConfig> publicConfigRedisTemplate;
+    private final PublicConfigMapper publicConfigMapper;
 
-    public PublicConfigService(RedisTemplate<String, PublicConfig> publicConfigRedisTemplate) {
-        this.publicConfigRedisTemplate = publicConfigRedisTemplate;
+    public PublicConfigService(PublicConfigMapper publicConfigMapper) {
+        this.publicConfigMapper = publicConfigMapper;
     }
 
     /**
-     * 从 Redis 读取公共配置；不存在时返回空对象。
+     * 从 MySQL 读取公共配置；不存在时返回空对象。
      */
     public PublicConfig get() {
-        PublicConfig cached = publicConfigRedisTemplate.opsForValue().get(REDIS_KEY_PUBLIC_CONFIG);
-        if (cached == null) {
+        PublicConfig config = publicConfigMapper.selectById(CONFIG_ID);
+        if (config == null) {
             return new PublicConfig();
         }
-        return cached;
+        return config;
     }
 
     /**
-     * 将公共配置写入 Redis（覆盖原值，不设过期时间）。
+     * 将公共配置写入 MySQL（更新 id=1 的记录）。
      */
     public void save(PublicConfig config) {
         PublicConfig safe = (config == null) ? new PublicConfig() : config;
-        publicConfigRedisTemplate.opsForValue().set(REDIS_KEY_PUBLIC_CONFIG, safe);
+        safe.setId(CONFIG_ID);
+        publicConfigMapper.updateById(safe);
     }
 }

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.centerser.backend.converter.MemberRechargeAddressChangeRequestConverter;
 import com.centerser.backend.entity.common.Page;
+import com.centerser.backend.constant.RedisCacheKeys;
 import com.centerser.backend.entity.member.Member;
 import com.centerser.backend.entity.member_recharge_address_change_request.MemberRechargeAddressChangeApplyResult;
 import com.centerser.backend.entity.member_recharge_address_change_request.MemberRechargeAddressChangeRequest;
@@ -14,6 +15,8 @@ import com.centerser.backend.mapper.MemberRechargeAddressChangeRequestMapper;
 import com.centerser.backend.service.MemberRechargeAddressChangeRequestService;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.UserService;
+
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,11 +38,13 @@ public class MemberRechargeAddressChangeRequestServiceImpl
 
     private final MemberService memberService;
     private final UserService userService;
+    private final StringRedisTemplate stringRedisTemplate;
 
     public MemberRechargeAddressChangeRequestServiceImpl(
-            MemberService memberService, UserService userService) {
+            MemberService memberService, UserService userService, StringRedisTemplate stringRedisTemplate) {
         this.memberService = memberService;
         this.userService = userService;
+        this.stringRedisTemplate = stringRedisTemplate;
     }
 
     @Override
@@ -58,6 +63,12 @@ public class MemberRechargeAddressChangeRequestServiceImpl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MemberRechargeAddressChangeApplyResult applyByMember(Long memberId, String applyNetwork) {
+        // 检查上班状态
+        String shiftFlag = stringRedisTemplate.opsForValue().get(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON);
+        if (!Boolean.parseBoolean(shiftFlag)) {
+            return MemberRechargeAddressChangeApplyResult.fail("暂时无法申请充值地址变更，请稍后再试");
+        }
+
         Member member = memberService.getById(memberId);
         if (member == null) {
             return MemberRechargeAddressChangeApplyResult.fail("会员不存在");

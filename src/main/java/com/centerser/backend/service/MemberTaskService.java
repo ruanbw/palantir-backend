@@ -17,7 +17,7 @@ public interface MemberTaskService {
 
     /**
      * 重置任务进度（从0开始）
-     * 条件：当前周期已完成任务数>0 且 未完成任务组
+     * 条件：当前周期已完成任务数>0（包括已达到100%的情况）
      *
      * @param memberId 会员ID
      */
@@ -33,7 +33,8 @@ public interface MemberTaskService {
 
     /**
      * 完成任务后更新进度（内部使用）
-     * 当completedTasks达到totalTasks时，completedTaskGroups++，completedTasks清零
+     * 当completedTasks达到totalTasks时，completedTaskGroups++，completedTasks保持不变（不自动清零）
+     * 会员需通过重置API手动清零后才能继续优化
      *
      * @param memberId  会员ID
      * @param taskCount 完成任务数量

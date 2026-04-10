@@ -38,7 +38,7 @@ public interface OptimizationService {
 
     /**
      * 重置任务进度（从0开始）
-     * 条件：当前周期已完成任务数>0 且 未完成任务组
+     * 条件：当前周期已完成任务数>0（包括已达到100%的情况）
      *
      * @param memberId 会员ID
      */

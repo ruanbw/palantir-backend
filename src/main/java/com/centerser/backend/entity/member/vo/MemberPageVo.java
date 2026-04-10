@@ -29,6 +29,9 @@ public class MemberPageVo {
     @Schema(description = "是否禁止会员主动提现")
     private Boolean withdrawForbidden;
 
+    @Schema(description = "是否禁止会员任务（创建优化）")
+    private Boolean taskForbidden;
+
     @Schema(description = "账号类型（test 测试 / formal 正式）")
     private String accountKind;
 

@@ -29,7 +29,7 @@ public class OptimizationRecordVo {
     private BigDecimal profit;
 
     @Schema(description = "佣金比例(%)")
-    private Integer commissionRate;
+    private BigDecimal commissionRate;
 
     @Schema(description = "状态")
     private String status;
