@@ -65,7 +65,7 @@ public class OptimizationServiceImpl implements OptimizationService {
 
         // 2. 验证上班状态
         if (!memberService.isWithdrawGrabShiftOn()) {
-            throw new RuntimeException("暂时无法进行优化，请稍后再试");
+            throw new RuntimeException("当前不在服务时段内，无法进行优化，请稍后再试");
         }
 
         // 2. 验证余额 >= 100
