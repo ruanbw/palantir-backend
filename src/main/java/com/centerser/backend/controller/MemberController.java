@@ -111,6 +111,7 @@ public class MemberController {
                 return ApiResult.error("邀请人会员账号无效");
             }
             member.setParentMemberId(inviter.getId());
+            member.setAgentUserId(inviter.getAgentUserId());
         }
 
         Member created = memberService.createMember(member, false);
