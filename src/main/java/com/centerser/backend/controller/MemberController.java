@@ -113,18 +113,6 @@ public class MemberController {
             member.setParentMemberId(inviter.getId());
         }
 
-        // 处理归属代理（可选，不填或无效则为null）
-        String agentUsername = dto.getAgentUsername();
-        if (agentUsername != null && StringUtils.isNotBlank(agentUsername)) {
-            User agent = userService.getUserByUserName(StringUtils.trim(agentUsername));
-            if (agent != null && userService.isValidAgentUserId(agent.getId())) {
-                member.setAgentUserId(agent.getId());
-            }
-        }
-
-        if (StringUtils.isBlank(dto.getMobile())) {
-            member.setMobile(null);
-        }
         Member created = memberService.createMember(member, false);
         if (created == null) {
             return ApiResult.error("创建失败");

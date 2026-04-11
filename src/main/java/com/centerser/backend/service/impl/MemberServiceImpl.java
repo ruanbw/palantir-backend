@@ -312,32 +312,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return false;
         }
 
-        if (dto.getMobile() != null) {
-            if (StringUtils.isBlank(dto.getMobile())) {
-                existing.setMobile(null);
-            } else {
-                if (isMobileOccupiedByOther(dto.getId(), dto.getMobile())) {
-                    return false;
-                }
-                existing.setMobile(dto.getMobile());
-            }
-        }
-
-        if (dto.getVipLevel() != null) {
-            existing.setVipLevel(dto.getVipLevel());
-        }
-
-        if (dto.getAccountKind() != null) {
-            if (StringUtils.isBlank(dto.getAccountKind())) {
-                existing.setAccountKind(MemberAccountKind.formal.getValue());
-            } else {
-                if (!MemberAccountKind.isValid(dto.getAccountKind())) {
-                    return false;
-                }
-                existing.setAccountKind(dto.getAccountKind());
-            }
-        }
-
         // 处理归属代理账号；传空字符串或无效账号则清空代理
         if (dto.getAgentUsername() != null) {
             if (StringUtils.isBlank(dto.getAgentUsername())) {

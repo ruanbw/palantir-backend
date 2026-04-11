@@ -16,10 +16,6 @@ public class UpdateMemberDto {
     @Schema(description = "会员ID")
     private Long id;
 
-    @Size(max = 32, message = "手机号长度不能超过32个字符")
-    @Schema(description = "手机号")
-    private String mobile;
-
     @Schema(description = "密码，不为空时重置密码")
     private String password;
 
@@ -31,9 +27,6 @@ public class UpdateMemberDto {
 
     @Schema(description = "归属代理账号（t_user.username）；传入则更新，不传则不改，传空字符串则清空")
     private String agentUsername;
-
-    @Schema(description = "账号类型（test 测试 / formal 正式）；传入则更新，不传则不改")
-    private String accountKind;
 
     @Schema(description = "信誉值（0-100）；传入则更新，不传则不改")
     private Integer reputation;
