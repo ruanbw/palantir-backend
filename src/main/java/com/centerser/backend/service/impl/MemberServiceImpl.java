@@ -340,15 +340,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             existing.setReputation(dto.getReputation());
         }
 
-        if (dto.getWithdrawNetwork() != null) {
-            existing.setWithdrawNetwork(StringUtils.isBlank(dto.getWithdrawNetwork()) ? null : dto.getWithdrawNetwork().trim());
-        }
-        if (dto.getWithdrawCurrency() != null) {
-            existing.setWithdrawCurrency(StringUtils.isBlank(dto.getWithdrawCurrency()) ? null : dto.getWithdrawCurrency().trim());
-        }
-        if (dto.getWithdrawAddress() != null) {
-            existing.setWithdrawAddress(StringUtils.isBlank(dto.getWithdrawAddress()) ? null : dto.getWithdrawAddress().trim());
-        }
+         if (dto.getWithdrawNetwork() != null) {
+             existing.setWithdrawNetwork(dto.getWithdrawNetwork().trim());
+         }
+         if (dto.getWithdrawCurrency() != null) {
+             existing.setWithdrawCurrency(dto.getWithdrawCurrency().trim());
+         }
+         if (dto.getWithdrawAddress() != null) {
+             existing.setWithdrawAddress(dto.getWithdrawAddress().trim());
+         }
 
         return this.updateById(existing);
     }
