@@ -860,10 +860,19 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("提现记录保存失败");
         }
 
+        // 计算扣减金额：优先从taskCommission扣减，不足部分从availableBalance扣减
+        BigDecimal commissionToDeduct = taskCommission.compareTo(deduct) >= 0 ? deduct : taskCommission;
+        BigDecimal balanceToDeduct = deduct.subtract(commissionToDeduct);
+
         LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
         withdrawUw.eq(Member::getId, memberId);
-        withdrawUw.ge(Member::getAvailableBalance, deduct);
-        withdrawUw.setSql("available_balance = available_balance - " + deduct.toPlainString());
+        if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
+        }
+        if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);
+            withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
+        }
         withdrawUw.setSql("withdrawal_amount = withdrawal_amount + " + deduct.toPlainString());
         withdrawUw.setSql("number_withdrawals = number_withdrawals + 1");
         withdrawUw.set(Member::getUpdateAt, now);
