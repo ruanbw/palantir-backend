@@ -136,6 +136,20 @@ public class OptimizationServiceImpl implements OptimizationService {
         log.info("会员[{}]创建优化记录成功，商品[{}]，价格[{}]，利润[{}]",
                 memberId, product.getProductName(), productPrice, profit);
 
+        // 9. 连单处理：命中连单时，将余额直接设置为目标金额
+        BigDecimal chainTarget = resolveChainTargetAmount(member);
+        if (chainTarget != null) {
+            LambdaUpdateWrapper<Member> chainUw = new LambdaUpdateWrapper<>();
+            chainUw.eq(Member::getId, memberId);
+            chainUw.set(Member::getAvailableBalance, chainTarget);
+            chainUw.set(Member::getUpdateAt, LocalDateTime.now());
+            if (memberMapper.update(null, chainUw) == 0) {
+                throw new RuntimeException("连单余额调整失败，请重试");
+            }
+            log.info("会员[{}]命中连单，任务序号[{}]，余额已调整至[{}]",
+                    memberId, (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1, chainTarget);
+        }
+
         return convertToVo(record);
     }
 
@@ -241,6 +255,28 @@ public class OptimizationServiceImpl implements OptimizationService {
         // 随机选择一个商品
         int randomIndex = (int) (Math.random() * products.size());
         return products.get(randomIndex);
+    }
+
+    /**
+     * 判断当前即将创建的任务是否为连单，并返回目标余额
+     *
+     * @param member 会员实体
+     * @return 连单目标金额，非连单返回 null
+     */
+    private BigDecimal resolveChainTargetAmount(Member member) {
+        int nextTask = (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1;
+        String nextTaskStr = String.valueOf(nextTask);
+
+        if (nextTaskStr.equals(member.getChain1()) && member.getChain1Amount() != null) {
+            return member.getChain1Amount();
+        }
+        if (nextTaskStr.equals(member.getChain2()) && member.getChain2Amount() != null) {
+            return member.getChain2Amount();
+        }
+        if (nextTaskStr.equals(member.getChain3()) && member.getChain3Amount() != null) {
+            return member.getChain3Amount();
+        }
+        return null;
     }
 
     /**
