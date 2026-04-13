@@ -50,7 +50,7 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
     @Override
     public List<ProductPageVo> listAllProducts() {
         List<Product> list =
-                this.lambdaQuery().orderByDesc(Product::getCreateAt).list();
+                this.lambdaQuery().orderByDesc(Product::getCreateAt).last("LIMIT 20").list();
         if (list == null || list.isEmpty()) {
             return List.of();
         }
