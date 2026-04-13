@@ -64,6 +64,7 @@ public class MemberProfileController {
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         memberService.fillTaskProgress(vo);
+        memberService.fillTotalProfit(vo);
 
         // 计算今日收益（今日 00:00:00 到 23:59:59）
         LocalDateTime todayStart = LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0);

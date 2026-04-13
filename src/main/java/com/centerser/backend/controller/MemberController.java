@@ -87,6 +87,7 @@ public class MemberController {
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         memberService.fillParentMemberInfo(vo);
+        memberService.fillTotalProfit(vo);
         return ApiResult.success(vo);
     }
 

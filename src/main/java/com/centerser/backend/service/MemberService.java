@@ -100,6 +100,11 @@ public interface MemberService extends IService<Member> {
     void fillParentMemberInfo(MemberDetailVo vo);
 
     /**
+     * 填充总利润（历史优化利润累加）
+     */
+    void fillTotalProfit(MemberDetailVo vo);
+
+    /**
      * 填充 VIP 等级详情（详情 VO）
      */
     void fillVipLevelDetail(MemberDetailVo vo);

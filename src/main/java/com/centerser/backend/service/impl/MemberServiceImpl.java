@@ -1,6 +1,7 @@
 package com.centerser.backend.service.impl;
 
 import com.centerser.backend.mapper.LoginLogMapper;
+import com.centerser.backend.mapper.OptimizationRecordMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -85,6 +86,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Autowired
     private MemberTaskService memberTaskService;
+
+    @Autowired
+    private OptimizationRecordMapper optimizationRecordMapper;
 
     private static final String BACKEND_RECHARGE_TYPE = "后台充值";
 
@@ -951,6 +955,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (parent != null) {
             vo.setParentMemberUsername(parent.getUsername());
         }
+    }
+
+    @Override
+    public void fillTotalProfit(MemberDetailVo vo) {
+        if (vo == null || vo.getId() == null) {
+            return;
+        }
+        vo.setTotalProfit(optimizationRecordMapper.sumTotalProfitByMemberId(vo.getId()));
     }
 
     @Override

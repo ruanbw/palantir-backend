@@ -79,6 +79,9 @@ public class MemberDetailVo {
     @Schema(description = "今日收益（优化收益）")
     private BigDecimal todayProfit;
 
+    @Schema(description = "总利润（历史优化利润累加）")
+    private BigDecimal totalProfit;
+
     @Schema(description = "冻结余额")
     private BigDecimal frozenAmount;
 
