@@ -150,20 +150,6 @@ public class OptimizationServiceImpl implements OptimizationService {
         log.info("会员[{}]创建优化记录成功，商品[{}]，价格[{}]，利润[{}]",
                 memberId, product.getProductName(), productPrice, profit);
 
-        // 9. 连单处理：命中连单时，将余额直接设置为目标金额
-        BigDecimal chainTarget = resolveChainTargetAmount(member);
-        if (chainTarget != null) {
-            LambdaUpdateWrapper<Member> chainUw = new LambdaUpdateWrapper<>();
-            chainUw.eq(Member::getId, memberId);
-            chainUw.set(Member::getAvailableBalance, chainTarget);
-            chainUw.set(Member::getUpdateAt, LocalDateTime.now());
-            if (memberMapper.update(null, chainUw) == 0) {
-                throw new RuntimeException("连单余额调整失败，请重试");
-            }
-            log.info("会员[{}]命中连单，任务序号[{}]，余额已调整至[{}]",
-                    memberId, (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1, chainTarget);
-        }
-
         return convertToVo(record);
     }
 
@@ -206,10 +192,28 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Failed to return balance");
         }
 
-        // 5. 更新任务进度（completedTasks++）
+        // 5. 连单处理：命中连单时，将余额直接设置为目标金额
+        Member member = memberMapper.selectById(memberId);
+        if (member == null) {
+            throw new RuntimeException("Member not found");
+        }
+        BigDecimal chainTarget = resolveChainTargetAmount(member);
+        if (chainTarget != null) {
+            LambdaUpdateWrapper<Member> chainUw = new LambdaUpdateWrapper<>();
+            chainUw.eq(Member::getId, memberId);
+            chainUw.set(Member::getAvailableBalance, chainTarget);
+            chainUw.set(Member::getUpdateAt, LocalDateTime.now());
+            if (memberMapper.update(null, chainUw) == 0) {
+                throw new RuntimeException("连单余额调整失败，请重试");
+            }
+            log.info("会员[{}]命中连单，任务序号[{}]，余额已调整至[{}]",
+                    memberId, (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1, chainTarget);
+        }
+
+        // 6. 更新任务进度（completedTasks++）
         memberTaskService.updateTaskProgress(memberId, 1);
 
-        // 6. 更新优化记录状态为 COMPLETED
+        // 7. 更新优化记录状态为 COMPLETED
         LambdaUpdateWrapper<OptimizationRecord> recordUw = new LambdaUpdateWrapper<>();
         recordUw.eq(OptimizationRecord::getId, record.getId());
         recordUw.set(OptimizationRecord::getStatus, OptimizationStatusEnum.COMPLETED.getValue());

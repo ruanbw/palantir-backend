@@ -29,7 +29,7 @@ public class OptimizationController {
         return ApiResult.success(vo);
     }
 
-    @Operation(summary = "提交优化完成", description = "将利润并入任务佣金，返还商品金额到余额，任务完成数+1")
+    @Operation(summary = "提交优化完成", description = "将利润并入任务佣金，返还商品金额到余额，命中连单时调整余额至目标金额，任务完成数+1")
     @PostMapping("/submit")
     public ApiResult<OptimizationRecordVo> submitOptimization(
             @Valid @RequestBody SubmitOptimizationDto dto) {
