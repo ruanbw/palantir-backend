@@ -97,6 +97,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     private static final String MEMBER_WITHDRAW_TYPE = "用户提现";
 
+    private static final String DOWNLINE_RECHARGE_REBATE_TYPE = "下级充值返利";
+
     private static final String LEDGER_CURRENCY = "USD";
 
     private static final String BACKEND_NETWORK_PLACEHOLDER = "后台";
@@ -787,6 +789,47 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (!this.update(rechargeUw)) {
             return Optional.of("Failed to update member balance");
         }
+
+        // ===== 后台充值返利给上级 =====
+        if (BACKEND_RECHARGE_TYPE.equals(rechargeType)) {
+            Long parentMemberId = member.getParentMemberId();
+            if (parentMemberId != null) {
+                PublicConfig config = publicConfigService.get();
+                BigDecimal rebatePercent = config != null ? config.getParentRebatePercent() : null;
+                if (rebatePercent != null && rebatePercent.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal rebateAmount = delta.multiply(rebatePercent)
+                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                    if (rebateAmount.compareTo(BigDecimal.ZERO) > 0) {
+                        Member parent = this.getById(parentMemberId);
+                        if (parent != null) {
+                            MemberRecharge parentRecharge = new MemberRecharge();
+                            parentRecharge.setMemberId(parentMemberId);
+                            parentRecharge.setMemberUsername(parent.getUsername());
+                            parentRecharge.setContact(parent.getMobile());
+                            parentRecharge.setAmount(rebateAmount);
+                            parentRecharge.setCurrency(LEDGER_CURRENCY);
+                            parentRecharge.setRechargeType(DOWNLINE_RECHARGE_REBATE_TYPE);
+                            parentRecharge.setRechargeAt(now);
+                            parentRecharge.setCreateAt(now);
+                            parentRecharge.setUpdateAt(now);
+                            if (!memberRechargeService.save(parentRecharge)) {
+                                return Optional.of("Failed to save parent rebate recharge record");
+                            }
+
+                            LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
+                            parentUw.eq(Member::getId, parentMemberId);
+                            parentUw.setSql("downline_commission = downline_commission + " + rebateAmount.toPlainString());
+                            parentUw.set(Member::getUpdateAt, now);
+                            if (!this.update(parentUw)) {
+                                return Optional.of("Failed to update parent downline commission");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // ===== 返利逻辑结束 =====
+
         return Optional.empty();
     }
 
