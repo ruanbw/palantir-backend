@@ -60,12 +60,12 @@ public class OptimizationServiceImpl implements OptimizationService {
         // 1. 验证会员存在
         Member member = memberMapper.selectById(memberId);
         if (member == null) {
-            throw new RuntimeException("会员不存在");
+            throw new RuntimeException("Member not found");
         }
 
         // 2. 验证上班状态
         if (!memberService.isWithdrawGrabShiftOn()) {
-            throw new RuntimeException("当前不在服务时段内，无法进行优化，请稍后再试");
+            throw new RuntimeException("Service is currently unavailable, please try again later");
         }
 
         // 2. 验证余额 >= 100
@@ -74,7 +74,7 @@ public class OptimizationServiceImpl implements OptimizationService {
             availableBalance = BigDecimal.ZERO;
         }
         if (availableBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
-            throw new RuntimeException("优化最低余额要求100，当前余额：" + availableBalance);
+            throw new RuntimeException("Minimum balance for optimization is 100, current balance: " + availableBalance);
         }
 
         // 3. 验证任务进度 < 100%
@@ -86,16 +86,16 @@ public class OptimizationServiceImpl implements OptimizationService {
         // 4. 从商品列表中随机选择一个商品
         Product product = getRandomProduct();
         if (product == null) {
-            throw new RuntimeException("暂无可用商品");
+            throw new RuntimeException("No products available");
         }
 
         // 5. 验证余额 >= 商品价格
         BigDecimal productPrice = product.getPrice();
         if (productPrice == null) {
-            throw new RuntimeException("商品价格异常");
+            throw new RuntimeException("Product price error");
         }
         if (availableBalance.compareTo(productPrice) < 0) {
-            throw new RuntimeException("余额不足，需要：" + productPrice + "，当前余额：" + availableBalance);
+            throw new RuntimeException("Insufficient balance, required: " + productPrice + ", current balance: " + availableBalance);
         }
 
         // 6. 计算利润 = 商品价格 × VIP佣金比例 / 100
@@ -110,7 +110,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         balanceUw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, balanceUw) == 0) {
-            throw new RuntimeException("扣除余额失败，请重试");
+            throw new RuntimeException("Balance deduction failed, please try again");
         }
 
         // 8. 创建优化记录（状态：SUBMITTED）
@@ -130,7 +130,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         record.setUpdateAt(LocalDateTime.now());
 
         if (optimizationRecordMapper.insert(record) != 1) {
-            throw new RuntimeException("创建优化记录失败");
+            throw new RuntimeException("Failed to create optimization record");
         }
 
         log.info("会员[{}]创建优化记录成功，商品[{}]，价格[{}]，利润[{}]",
@@ -145,15 +145,15 @@ public class OptimizationServiceImpl implements OptimizationService {
         // 1. 验证优化记录存在且属于当前会员
         OptimizationRecord record = optimizationRecordMapper.selectById(dto.getOptimizationId());
         if (record == null) {
-            throw new RuntimeException("优化记录不存在");
+            throw new RuntimeException("Optimization record not found");
         }
         if (!record.getMemberId().equals(memberId)) {
-            throw new RuntimeException("无权操作此优化记录");
+            throw new RuntimeException("Unauthorized to operate this optimization record");
         }
 
         // 2. 验证状态为 SUBMITTED
         if (!OptimizationStatusEnum.SUBMITTED.getValue().equals(record.getStatus())) {
-            throw new RuntimeException("优化记录状态不正确，当前状态：" + record.getStatus());
+            throw new RuntimeException("Optimization record status incorrect, current status: " + record.getStatus());
         }
 
         // 3. 增加会员任务佣金（利润金额）
@@ -164,7 +164,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         commissionUw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, commissionUw) == 0) {
-            throw new RuntimeException("增加任务佣金失败");
+            throw new RuntimeException("Failed to increase task commission");
         }
 
         // 4. 返还会员余额（商品金额）
@@ -175,7 +175,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         balanceUw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, balanceUw) == 0) {
-            throw new RuntimeException("返还余额失败");
+            throw new RuntimeException("Failed to return balance");
         }
 
         // 5. 更新任务进度（completedTasks++）
@@ -189,7 +189,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         recordUw.set(OptimizationRecord::getUpdateAt, LocalDateTime.now());
 
         if (optimizationRecordMapper.update(null, recordUw) == 0) {
-            throw new RuntimeException("更新优化记录状态失败");
+            throw new RuntimeException("Failed to update optimization record status");
         }
 
         // 刷新记录

@@ -48,15 +48,15 @@ public class MemberRegisterController {
     @Transactional(rollbackFor = Exception.class)
     public ApiResult<MemberDetailVo> register(@Valid @RequestBody MemberRegisterDto dto) {
         if (memberService.isUsernameOccupiedByOther(null, dto.getUsername())) {
-            return ApiResult.error("用户名已存在");
+            return ApiResult.error("Username already exists");
         }
         if (StringUtils.isNotBlank(dto.getMobile()) && memberService.isMobileOccupiedByOther(null, dto.getMobile())) {
-            return ApiResult.error("手机号已被占用");
+            return ApiResult.error("Mobile number already in use");
         }
         // 邀请码改为验证会员账号
         Member inviterMember = memberService.getByUsername(StringUtils.trim(dto.getInvitationCode()));
         if (inviterMember == null) {
-            return ApiResult.error("邀请码无效");
+            return ApiResult.error("Invalid invitation code");
         }
         Member member = MemberConverter.INSTANCE.toMember(dto);
         // 设置上级会员ID
@@ -68,13 +68,13 @@ public class MemberRegisterController {
         }
         Member created = memberService.createMember(member, true);
         if (created == null) {
-            return ApiResult.error("注册失败，邀请码无效或数据冲突");
+            return ApiResult.error("Registration failed: invalid invitation code or data conflict");
         }
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(created);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         memberService.fillParentMemberInfo(vo);
-        return ApiResult.success("注册成功", vo);
+        return ApiResult.success("Registration successful", vo);
     }
 
     @PostMapping("/login")

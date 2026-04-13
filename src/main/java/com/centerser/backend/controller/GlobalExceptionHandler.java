@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(NotLoginException.class)
     public ResponseEntity<SaResult> handleNotLoginException(NotLoginException e) {
-        SaResult result = new SaResult().setCode(HttpStatus.UNAUTHORIZED.value()).setMsg("登录信息失效，请重新登录。");
+        SaResult result = new SaResult().setCode(HttpStatus.UNAUTHORIZED.value()).setMsg("Session expired, please log in again.");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(result);
     }
 

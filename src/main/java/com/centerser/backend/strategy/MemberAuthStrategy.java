@@ -35,17 +35,17 @@ public class MemberAuthStrategy {
     public ApiResult<SigninSuccessVo> pwdSignIn(PwdSignInDto dto, HttpServletRequest request) {
         Member member = memberService.getByUsername(dto.getUsername());
         if (member == null) {
-            return ApiResult.error("用户不存在");
+            return ApiResult.error("User does not exist");
         }
         boolean ok = EncryptionUtil.checkToSalt(dto.getPassword(), member.getPassword());
         if (!ok) {
-            return ApiResult.error("账号密码错误");
+            return ApiResult.error("Incorrect username or password");
         }
 
         // 状态校验：仅 normal 允许登录；pending 表示未激活或后台停用登录
         String status = member.getStatus();
         if (!MemberStatus.normal.getValue().equals(status)) {
-            return ApiResult.error("账号未激活");
+            return ApiResult.error("Account not activated");
         }
 
         String clientIp = IPUtil.getClientIp(request);

@@ -53,31 +53,31 @@ public class MemberWithdrawConfigRequestServiceImpl
         // 检查上班状态
         String shiftFlag = stringRedisTemplate.opsForValue().get(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON);
         if (!Boolean.parseBoolean(shiftFlag)) {
-            return Optional.of("暂时无法申请提现钱包设置，请稍后再试");
+            return Optional.of("Withdrawal wallet settings application is temporarily unavailable, please try again later");
         }
 
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member member = memberService.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         if (hasCompletedWithdrawConfig(member)) {
-            return Optional.of("提现钱包已设置，无需重复申请");
+            return Optional.of("Withdrawal wallet already set, no need to reapply");
         }
         if (countPendingByMember(memberId) > 0) {
-            return Optional.of("已有待审核的钱包设置申请，请勿重复提交");
+            return Optional.of("A pending wallet settings request already exists, please do not resubmit");
         }
 
         String network = StringUtils.trimToEmpty(applyNetwork);
         String currency = StringUtils.trimToEmpty(applyCurrency);
         String address = StringUtils.trimToEmpty(applyAddress);
         if (network.isEmpty() || currency.isEmpty() || address.isEmpty()) {
-            return Optional.of("提现网络、提现币种和提现地址不能为空");
+            return Optional.of("Withdrawal network, currency and address cannot be empty");
         }
         if (StringUtils.containsWhitespace(address)) {
-            return Optional.of("提现地址格式不正确");
+            return Optional.of("Invalid withdrawal address format");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -90,7 +90,7 @@ public class MemberWithdrawConfigRequestServiceImpl
         row.setStatus(STATUS_PENDING);
         row.setCreateAt(now);
         row.setUpdateAt(now);
-        return this.save(row) ? Optional.empty() : Optional.of("申请提交失败");
+        return this.save(row) ? Optional.empty() : Optional.of("Request submission failed");
     }
 
     @Override
@@ -239,21 +239,21 @@ public class MemberWithdrawConfigRequestServiceImpl
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> approveById(Long id) {
         if (id == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         MemberWithdrawConfigRequest existing = this.getById(id);
         if (existing == null) {
-            return Optional.of("申请记录不存在");
+            return Optional.of("Request record not found");
         }
         if (!STATUS_PENDING.equalsIgnoreCase(StringUtils.trimToEmpty(existing.getStatus()))) {
-            return Optional.of("仅待审核申请可通过");
+            return Optional.of("Only pending requests can be approved");
         }
         Member member = memberService.getById(existing.getMemberId());
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         if (hasCompletedWithdrawConfig(member)) {
-            return Optional.of("会员已存在提现钱包配置，请先确认后再处理");
+            return Optional.of("Member already has a withdrawal wallet config, please confirm before processing");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -263,7 +263,7 @@ public class MemberWithdrawConfigRequestServiceImpl
         update.setReviewAt(now);
         update.setUpdateAt(now);
         if (!this.updateById(update)) {
-            return Optional.of("审核失败");
+            return Optional.of("Review failed");
         }
 
         Member patch = new Member();
@@ -272,21 +272,21 @@ public class MemberWithdrawConfigRequestServiceImpl
         patch.setWithdrawCurrency(existing.getApplyCurrency());
         patch.setWithdrawAddress(existing.getApplyAddress());
         patch.setUpdateAt(now);
-        return memberService.updateById(patch) ? Optional.empty() : Optional.of("写入会员提现钱包失败");
+        return memberService.updateById(patch) ? Optional.empty() : Optional.of("Failed to write member withdrawal wallet");
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> rejectById(Long id) {
         if (id == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         MemberWithdrawConfigRequest existing = this.getById(id);
         if (existing == null) {
-            return Optional.of("申请记录不存在");
+            return Optional.of("Request record not found");
         }
         if (!STATUS_PENDING.equalsIgnoreCase(StringUtils.trimToEmpty(existing.getStatus()))) {
-            return Optional.of("仅待审核申请可拒绝");
+            return Optional.of("Only pending requests can be rejected");
         }
 
         MemberWithdrawConfigRequest update = new MemberWithdrawConfigRequest();
@@ -294,7 +294,7 @@ public class MemberWithdrawConfigRequestServiceImpl
         update.setStatus(STATUS_REJECTED);
         update.setReviewAt(LocalDateTime.now());
         update.setUpdateAt(LocalDateTime.now());
-        return this.updateById(update) ? Optional.empty() : Optional.of("审核失败");
+        return this.updateById(update) ? Optional.empty() : Optional.of("Review failed");
     }
 
     @Override

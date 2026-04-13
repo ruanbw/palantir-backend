@@ -39,7 +39,7 @@ public class MemberSecurityController {
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        return ApiResult.success("修改成功", true);
+        return ApiResult.success("Updated successfully", true);
     }
 
     @PostMapping("/login-password")
@@ -51,7 +51,7 @@ public class MemberSecurityController {
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        return ApiResult.success("修改成功", true);
+        return ApiResult.success("Updated successfully", true);
     }
 }
 

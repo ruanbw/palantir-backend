@@ -66,16 +66,16 @@ public class MemberRechargeAddressChangeRequestServiceImpl
         // 检查上班状态
         String shiftFlag = stringRedisTemplate.opsForValue().get(RedisCacheKeys.MEMBER_WITHDRAW_GRAB_SHIFT_ON);
         if (!Boolean.parseBoolean(shiftFlag)) {
-            return MemberRechargeAddressChangeApplyResult.fail("暂时无法申请充值地址变更，请稍后再试");
+            return MemberRechargeAddressChangeApplyResult.fail("Recharge address change application is temporarily unavailable, please try again later");
         }
 
         Member member = memberService.getById(memberId);
         if (member == null) {
-            return MemberRechargeAddressChangeApplyResult.fail("会员不存在");
+            return MemberRechargeAddressChangeApplyResult.fail("Member not found");
         }
         String network = StringUtils.trimToEmpty(applyNetwork);
         if (network.isEmpty()) {
-            return MemberRechargeAddressChangeApplyResult.fail("申请网络不能为空");
+            return MemberRechargeAddressChangeApplyResult.fail("Application network cannot be empty");
         }
         network = StringUtils.left(network, 64);
 
@@ -88,7 +88,7 @@ public class MemberRechargeAddressChangeRequestServiceImpl
         row.setUpdateAt(now);
 
         if (!this.save(row)) {
-            return MemberRechargeAddressChangeApplyResult.fail("申请提交失败");
+            return MemberRechargeAddressChangeApplyResult.fail("Request submission failed");
         }
         return MemberRechargeAddressChangeApplyResult.ok(row.getId());
     }

@@ -58,7 +58,7 @@ public class MemberProfileController {
         Long memberId = StpMemberUtil.STP_MEMBER.getLoginIdAsLong();
         Member member = memberService.getById(memberId);
         if (member == null) {
-            return ApiResult.error("会员不存在");
+            return ApiResult.error("Member not found");
         }
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(member);
         memberService.fillAgentUsername(vo);
@@ -89,7 +89,7 @@ public class MemberProfileController {
     @PostMapping("/withdraw-config")
     @Operation(summary = "设置提现网络、币种和地址", description = "该接口已停用，会员端需改为提交提现钱包设置申请")
     public ApiResult<Boolean> updateWithdrawConfig(@Valid @RequestBody UpdateWithdrawConfigDto dto) {
-        return ApiResult.error("请通过钱包设置申请提交，审核通过后才会生效");
+        return ApiResult.error("Please submit via wallet settings request; it will take effect after approval");
     }
 
     @PostMapping("/withdraw-config-requests")
@@ -102,7 +102,7 @@ public class MemberProfileController {
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        return ApiResult.success("申请已提交", true);
+        return ApiResult.success("Request submitted", true);
     }
 
     @PostMapping("/withdraw")
@@ -113,7 +113,7 @@ public class MemberProfileController {
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        return ApiResult.success("提现申请已提交", true);
+        return ApiResult.success("Withdrawal request submitted", true);
     }
 
     @PostMapping("/recharge-address-change-requests")
@@ -125,6 +125,6 @@ public class MemberProfileController {
         if (!result.isSuccess()) {
             return ApiResult.error(result.getErrorMessage());
         }
-        return ApiResult.success("提交成功", result.getRequestId());
+        return ApiResult.success("Submitted successfully", result.getRequestId());
     }
 }

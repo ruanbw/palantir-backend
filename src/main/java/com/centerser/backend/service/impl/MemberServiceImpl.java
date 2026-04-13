@@ -173,17 +173,17 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> checkIn(Long memberId, LocalDate checkInDate) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
 
         LocalDate today = LocalDate.now();
         LocalDate targetDate = (checkInDate == null) ? today : checkInDate;
         if (targetDate.isAfter(today)) {
-            return Optional.of("签到日期不能晚于今天");
+            return Optional.of("Check-in date cannot be later than today");
         }
 
         // 以日志表作为“是否已签到”的权威来源（并发下由唯一索引兜底）
@@ -192,7 +192,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 .eq("check_in_date", targetDate)
                 .one() != null;
         if (already) {
-            return Optional.of("该日期已签到");
+            return Optional.of("Already checked in for this date");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -209,17 +209,17 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
         try {
             if (!memberCheckInLogService.save(log)) {
-                return Optional.of("签到失败");
+                return Optional.of("Check-in failed");
             }
         } catch (DuplicateKeyException ignore) {
             // 唯一索引(member_id, check_in_date) 并发兜底
-            return Optional.of("该日期已签到");
+            return Optional.of("Already checked in for this date");
         }
 
         Member patch = new Member();
         patch.setId(memberId);
         patch.setCheckInAt(checkInAt);
-        return this.updateById(patch) ? Optional.empty() : Optional.of("签到失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Check-in failed");
     }
 
     @Override
@@ -369,61 +369,61 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> changeTradePassword(Long memberId, String oldTradePassword, String newTradePassword) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         if (StringUtils.isBlank(newTradePassword)) {
-            return Optional.of("新密码不能为空");
+            return Optional.of("New password cannot be empty");
         }
         Member member = this.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         // 未设置过交易密码：允许直接设置新密码（不校验旧密码）
         if (StringUtils.isNotBlank(member.getTradePassword())) {
             if (StringUtils.isBlank(oldTradePassword)) {
-                return Optional.of("旧密码不能为空");
+                return Optional.of("Old password cannot be empty");
             }
             if (oldTradePassword.equals(newTradePassword)) {
-                return Optional.of("新密码不能与旧密码相同");
+                return Optional.of("New password cannot be the same as the old password");
             }
             boolean ok = EncryptionUtil.checkToSalt(oldTradePassword, member.getTradePassword());
             if (!ok) {
-                return Optional.of("旧交易密码错误");
+                return Optional.of("Incorrect old trade password");
             }
         }
         Member patch = new Member();
         patch.setId(memberId);
         patch.setTradePassword(EncryptionUtil.encryptToSalt(newTradePassword));
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> changeLoginPassword(Long memberId, String oldPassword, String newPassword) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         if (StringUtils.isBlank(oldPassword) || StringUtils.isBlank(newPassword)) {
-            return Optional.of("旧密码与新密码不能为空");
+            return Optional.of("Old password and new password cannot be empty");
         }
         if (oldPassword.equals(newPassword)) {
-            return Optional.of("新密码不能与旧密码相同");
+            return Optional.of("New password cannot be the same as the old password");
         }
         Member member = this.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         if (StringUtils.isBlank(member.getPassword())) {
-            return Optional.of("登录密码未设置");
+            return Optional.of("Login password not set");
         }
         boolean ok = EncryptionUtil.checkToSalt(oldPassword, member.getPassword());
         if (!ok) {
-            return Optional.of("旧登录密码错误");
+            return Optional.of("Incorrect old login password");
         }
         Member patch = new Member();
         patch.setId(memberId);
         patch.setPassword(EncryptionUtil.encryptToSalt(newPassword));
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
@@ -431,63 +431,63 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     public Optional<String> adminUpdateRechargeAddress(Long memberId, String rechargeNetwork,
             String rechargeAddress) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         if (StringUtils.isBlank(rechargeNetwork) || StringUtils.isBlank(rechargeAddress)) {
-            return Optional.of("充值网络与充值地址不能为空");
+            return Optional.of("Recharge network and address cannot be empty");
         }
         Member member = this.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         Member patch = new Member();
         patch.setId(memberId);
         patch.setRechargeNetwork(rechargeNetwork.trim());
         patch.setRechargeAddress(rechargeAddress.trim());
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> memberWithdraw(Long memberId, BigDecimal amount, String tradePassword) {
         if (memberId == null || amount == null || StringUtils.isBlank(tradePassword)) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return Optional.of("提现金额必须大于0");
+            return Optional.of("Withdrawal amount must be greater than 0");
         }
 
         Member member = this.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         if (Boolean.TRUE.equals(member.getWithdrawForbidden())) {
-            return Optional.of("暂时无法提现，请联系客服");
+            return Optional.of("Withdrawal is temporarily unavailable, please contact customer service");
         }
         if (!isWithdrawGrabShiftOn()) {
-            return Optional.of("暂时无法提现，请联系客服");
+            return Optional.of("Withdrawal is temporarily unavailable, please contact customer service");
         }
         if (StringUtils.isBlank(member.getTradePassword())) {
-            return Optional.of("交易密码未设置");
+            return Optional.of("Trade password not set");
         }
         if (!EncryptionUtil.checkToSalt(tradePassword, member.getTradePassword())) {
-            return Optional.of("交易密码错误");
+            return Optional.of("Incorrect trade password");
         }
         if (StringUtils.isBlank(member.getWithdrawNetwork()) || StringUtils.isBlank(member.getWithdrawCurrency())
                 || StringUtils.isBlank(member.getWithdrawAddress())) {
-            return Optional.of("请先设置提现网络、提现币种和提现地址");
+            return Optional.of("Please set withdrawal network, currency and address first");
         }
 
         // 1. 信誉分判断：信誉分不足60不能提现
         Integer reputation = member.getReputation();
         if (reputation == null || reputation < 60) {
-            return Optional.of("信誉分不足，无法提现");
+            return Optional.of("Insufficient reputation score for withdrawal");
         }
 
         // 2. 任务完成判断：需要完成过至少一组任务才能提现
         Integer completedTaskGroups = member.getCompletedTaskGroups();
         if (completedTaskGroups == null || completedTaskGroups == 0) {
-            return Optional.of("请先完成一组任务后再提现");
+            return Optional.of("Please complete at least one task group before withdrawal");
         }
 
         // 3. 最低提现金额判断（使用公共配置中的 minWithdrawAmount）
@@ -495,7 +495,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         BigDecimal minWithdrawAmount = (config != null)
                 ? BigDecimal.valueOf(config.getMinWithdrawAmount()) : BigDecimal.ZERO;
         if (amount.compareTo(minWithdrawAmount) < 0) {
-            return Optional.of("提现金额不能低于最低提现金额：" + minWithdrawAmount + " USD");
+            return Optional.of("Withdrawal amount cannot be less than the minimum: " + minWithdrawAmount + " USD");
         }
 
         // 4. VIP等级最大提现额度判断
@@ -509,7 +509,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                         ? BigDecimal.ZERO : member.getWithdrawalAmount();
                 BigDecimal totalAfterWithdraw = currentWithdrawal.add(amount);
                 if (totalAfterWithdraw.compareTo(BigDecimal.valueOf(maxWithdrawAmount)) > 0) {
-                    return Optional.of("累计提现金额已达该等级上限：" + maxWithdrawAmount + " USD");
+                    return Optional.of("Cumulative withdrawal amount has reached the tier limit: " + maxWithdrawAmount + " USD");
                 }
             }
         }
@@ -518,7 +518,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
         BigDecimal totalAvail = availBalance.add(taskCommission);
         if (totalAvail.compareTo(amount) < 0) {
-            return Optional.of("可用余额不足");
+            return Optional.of("Insufficient available balance");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -542,7 +542,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             }
         }
         if (!memberWithdrawalService.save(withdrawal)) {
-            return Optional.of("提现记录保存失败");
+            return Optional.of("Failed to save withdrawal record");
         }
 
         // 计算扣减金额：优先从taskCommission扣减，不足部分从availableBalance扣减
@@ -563,7 +563,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         withdrawUw.setSql("frozen_amount = frozen_amount + " + amount.toPlainString());
         withdrawUw.set(Member::getUpdateAt, now);
         if (!this.update(withdrawUw)) {
-            return Optional.of("可用余额不足或更新失败，请重试");
+            return Optional.of("Insufficient available balance or update failed, please try again");
         }
         return Optional.empty();
     }
@@ -655,15 +655,15 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> toggleLoginAllowed(Long memberId) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         String s = existing.getStatus();
         if (!MemberStatus.normal.getValue().equals(s) && !MemberStatus.pending.getValue().equals(s)) {
-            return Optional.of("会员状态异常，无法切换");
+            return Optional.of("Member status abnormal, cannot toggle");
         }
         String next = MemberStatus.normal.getValue().equals(s)
                 ? MemberStatus.pending.getValue()
@@ -673,7 +673,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         patch.setStatus(next);
         patch.setUpdateAt(LocalDateTime.now());
         if (!this.updateById(patch)) {
-            return Optional.of("更新失败");
+            return Optional.of("Update failed");
         }
         if (MemberStatus.pending.getValue().equals(next)) {
             StpMemberUtil.STP_MEMBER.kickout(memberId);
@@ -685,35 +685,35 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> toggleWithdrawForbidden(Long memberId) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         boolean forbidden = Boolean.TRUE.equals(existing.getWithdrawForbidden());
         Member patch = new Member();
         patch.setId(memberId);
         patch.setWithdrawForbidden(!forbidden);
         patch.setUpdateAt(LocalDateTime.now());
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
     public Optional<String> toggleTaskForbidden(Long memberId) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         boolean forbidden = Boolean.TRUE.equals(existing.getTaskForbidden());
         Member patch = new Member();
         patch.setId(memberId);
         patch.setTaskForbidden(!forbidden);
         patch.setUpdateAt(LocalDateTime.now());
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
@@ -746,14 +746,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminGiftBalance(Long memberId, BigDecimal amount) {
         if (memberId == null || amount == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return Optional.of("赠送金额必须为正数");
+            return Optional.of("Gift amount must be positive");
         }
         Member member = this.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         return applyBackendRechargeIncrease(member, amount, BACKEND_GIFT_RECHARGE_TYPE);
     }
@@ -775,7 +775,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         recharge.setCreateAt(now);
         recharge.setUpdateAt(now);
         if (!memberRechargeService.save(recharge)) {
-            return Optional.of("充值记录保存失败");
+            return Optional.of("Failed to save recharge record");
         }
 
         LambdaUpdateWrapper<Member> rechargeUw = new LambdaUpdateWrapper<>();
@@ -785,7 +785,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         rechargeUw.setSql("number_deposits = number_deposits + 1");
         rechargeUw.set(Member::getUpdateAt, now);
         if (!this.update(rechargeUw)) {
-            return Optional.of("更新会员余额失败");
+            return Optional.of("Failed to update member balance");
         }
         return Optional.empty();
     }
@@ -794,14 +794,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminAdjustBalance(Long memberId, BigDecimal signedAmount) {
         if (memberId == null || signedAmount == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         if (signedAmount.compareTo(BigDecimal.ZERO) == 0) {
-            return Optional.of("变动金额不能为 0");
+            return Optional.of("Adjustment amount cannot be 0");
         }
         Member member = this.getById(memberId);
         if (member == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
 
         if (signedAmount.compareTo(BigDecimal.ZERO) > 0) {
@@ -814,7 +814,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
         BigDecimal totalAvail = availBalance.add(taskCommission);
         if (totalAvail.compareTo(deduct) < 0) {
-            return Optional.of("可用余额不足");
+            return Optional.of("Insufficient available balance");
         }
 
         MemberWithdrawal withdrawal = new MemberWithdrawal();
@@ -831,7 +831,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         withdrawal.setCreateAt(now);
         withdrawal.setUpdateAt(now);
         if (!memberWithdrawalService.save(withdrawal)) {
-            return Optional.of("提现记录保存失败");
+            return Optional.of("Failed to save withdrawal record");
         }
 
         // 计算扣减金额：优先从taskCommission扣减，不足部分从availableBalance扣减
@@ -851,7 +851,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         withdrawUw.setSql("number_withdrawals = number_withdrawals + 1");
         withdrawUw.set(Member::getUpdateAt, now);
         if (!this.update(withdrawUw)) {
-            return Optional.of("可用余额不足或更新失败，请重试");
+            return Optional.of("Insufficient available balance or update failed, please try again");
         }
         return Optional.empty();
     }
@@ -977,11 +977,11 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminUpdateChain(Long memberId, MemberChainDto dto) {
         if (memberId == null || dto == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         Member patch = new Member();
         patch.setId(memberId);
@@ -993,35 +993,35 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         patch.setChain3Amount(dto.getChain3Amount());
         patch.setChainVersion(dto.getChainVersion());
         patch.setUpdateAt(LocalDateTime.now());
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminUpdateComboCount(Long memberId, Integer comboCount) {
         if (memberId == null || comboCount == null || comboCount < 0) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         Member patch = new Member();
         patch.setId(memberId);
         patch.setComboCount(comboCount);
         patch.setUpdateAt(LocalDateTime.now());
-        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+        return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminCancelChain(Long memberId) {
         if (memberId == null) {
-            return Optional.of("参数无效");
+            return Optional.of("Invalid parameters");
         }
         Member existing = this.getById(memberId);
         if (existing == null) {
-            return Optional.of("会员不存在");
+            return Optional.of("Member not found");
         }
         LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
         uw.eq(Member::getId, memberId);
@@ -1034,7 +1034,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         uw.set(Member::getComboCount, 0);
         uw.set(Member::getChainVersion, null);
         uw.set(Member::getUpdateAt, LocalDateTime.now());
-        return this.update(uw) ? Optional.empty() : Optional.of("取消失败");
+        return this.update(uw) ? Optional.empty() : Optional.of("Cancellation failed");
     }
 
     private void fillVipLevelDetailsForPage(List<MemberPageVo> records) {

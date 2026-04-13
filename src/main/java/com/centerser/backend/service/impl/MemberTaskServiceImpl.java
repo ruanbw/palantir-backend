@@ -85,16 +85,16 @@ public class MemberTaskServiceImpl implements MemberTaskService {
 
         if (Boolean.TRUE.equals(member.getTaskForbidden())) {
             canOptimize = false;
-            cannotReason = "任务已被禁止，请联系客服";
+            cannotReason = "Task is forbidden, please contact customer service";
         } else if (availableBalance.compareTo(new BigDecimal("100")) < 0) {
             canOptimize = false;
-            cannotReason = "余额不足100，无法优化";
+            cannotReason = "Insufficient balance (minimum 100 required)";
         } else if (totalTasks > 0 && completedTasks >= totalTasks) {
             canOptimize = false;
-            cannotReason = "任务进度100%，请联系客服重置任务";
+            cannotReason = "Task progress 100%, please contact customer service to reset";
         } else if (totalTasks == 0) {
             canOptimize = false;
-            cannotReason = "当前VIP等级未配置任务";
+            cannotReason = "No tasks configured for current VIP level";
         }
 
         vo.setCanOptimize(canOptimize);
@@ -108,12 +108,12 @@ public class MemberTaskServiceImpl implements MemberTaskService {
     public void resetTaskProgress(Long memberId) {
         Member member = memberMapper.selectById(memberId);
         if (member == null) {
-            throw new RuntimeException("会员不存在");
+            throw new RuntimeException("Member not found");
         }
 
         Integer completedTasks = member.getCompletedTasks();
         if (completedTasks == null || completedTasks == 0) {
-            throw new RuntimeException("当前没有进行中的任务，无需重置");
+            throw new RuntimeException("No active task in progress, no need to reset");
         }
 
         // 重置任务进度
@@ -123,7 +123,7 @@ public class MemberTaskServiceImpl implements MemberTaskService {
         uw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, uw) == 0) {
-            throw new RuntimeException("重置任务进度失败");
+            throw new RuntimeException("Failed to reset task progress");
         }
 
         log.info("会员[{}]任务进度已重置", memberId);
@@ -149,7 +149,7 @@ public class MemberTaskServiceImpl implements MemberTaskService {
 
         Member member = memberMapper.selectById(memberId);
         if (member == null) {
-            throw new RuntimeException("会员不存在");
+            throw new RuntimeException("Member not found");
         }
 
         // 获取任务配置
@@ -187,7 +187,7 @@ public class MemberTaskServiceImpl implements MemberTaskService {
         uw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, uw) == 0) {
-            throw new RuntimeException("更新任务进度失败");
+            throw new RuntimeException("Failed to update task progress");
         }
 
         log.info("会员[{}]任务进度更新：completedTasks={}, completedTaskGroups={}",
