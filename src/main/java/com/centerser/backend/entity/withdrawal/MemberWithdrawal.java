@@ -71,5 +71,20 @@ public class MemberWithdrawal extends BaseEntity {
      * 后台已读时间（待办徽标：pending 且未读计入）
      */
     private LocalDateTime adminReadAt;
+
+    /**
+     * 实际从任务佣金中扣除的金额
+     */
+    private BigDecimal commissionDeducted;
+
+    /**
+     * 实际从可用余额中扣除的金额
+     */
+    private BigDecimal balanceDeducted;
+
+    /**
+     * 实际从下级佣金中扣除的金额
+     */
+    private BigDecimal downlineCommissionDeducted;
 }
 

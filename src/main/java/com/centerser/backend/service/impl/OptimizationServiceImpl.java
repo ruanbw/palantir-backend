@@ -68,13 +68,13 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Service is currently unavailable, please try again later");
         }
 
-        // 2. 验证余额 >= 100
-        BigDecimal availableBalance = member.getAvailableBalance();
-        if (availableBalance == null) {
-            availableBalance = BigDecimal.ZERO;
-        }
-        if (availableBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
-            throw new RuntimeException("Minimum balance for optimization is 100, current balance: " + availableBalance);
+        // 2. 验证总余额 >= 100（availableBalance + taskCommission + downlineCommission）
+        BigDecimal availableBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
+        BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
+        BigDecimal downlineCommission = member.getDownlineCommission() == null ? BigDecimal.ZERO : member.getDownlineCommission();
+        BigDecimal totalBalance = availableBalance.add(taskCommission).add(downlineCommission);
+        if (totalBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
+            throw new RuntimeException("Minimum balance for optimization is 100, current balance: " + totalBalance);
         }
 
         // 3. 验证任务进度 < 100%
@@ -89,24 +89,38 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("No products available");
         }
 
-        // 5. 验证余额 >= 商品价格
+        // 5. 验证总余额 >= 商品价格
         BigDecimal productPrice = product.getPrice();
         if (productPrice == null) {
             throw new RuntimeException("Product price error");
         }
-        if (availableBalance.compareTo(productPrice) < 0) {
-            throw new RuntimeException("Insufficient balance, required: " + productPrice + ", current balance: " + availableBalance);
+        if (totalBalance.compareTo(productPrice) < 0) {
+            throw new RuntimeException("Insufficient balance, required: " + productPrice + ", current balance: " + totalBalance);
         }
 
         // 6. 计算利润 = 商品价格 × VIP佣金比例 / 100
         BigDecimal profit = calculateProfit(member.getVipLevel(), productPrice);
 
-        // 7. 扣除会员余额（商品价格）
-        BigDecimal newBalance = availableBalance.subtract(productPrice);
+        // 7. 扣除会员余额（商品价格）：优先taskCommission，再downlineCommission，最后availableBalance
+        BigDecimal commissionToDeduct = taskCommission.compareTo(productPrice) >= 0 ? productPrice : taskCommission;
+        BigDecimal remainingAfterTask = productPrice.subtract(commissionToDeduct);
+        BigDecimal downlineToDeduct = downlineCommission.compareTo(remainingAfterTask) >= 0 ? remainingAfterTask : downlineCommission;
+        BigDecimal balanceToDeduct = productPrice.subtract(commissionToDeduct).subtract(downlineToDeduct);
+
         LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
         balanceUw.eq(Member::getId, memberId);
-        balanceUw.ge(Member::getAvailableBalance, productPrice);
-        balanceUw.set(Member::getAvailableBalance, newBalance);
+        if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            balanceUw.ge(Member::getTaskCommission, commissionToDeduct);
+            balanceUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
+        }
+        if (downlineToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            balanceUw.ge(Member::getDownlineCommission, downlineToDeduct);
+            balanceUw.setSql("downline_commission = downline_commission - " + downlineToDeduct.toPlainString());
+        }
+        if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            balanceUw.ge(Member::getAvailableBalance, balanceToDeduct);
+            balanceUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
+        }
         balanceUw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, balanceUw) == 0) {
@@ -123,8 +137,8 @@ public class OptimizationServiceImpl implements OptimizationService {
         record.setProfit(profit);
         record.setCommissionRate(getCommissionRate(member.getVipLevel()));
         record.setStatus(OptimizationStatusEnum.SUBMITTED.getValue());
-        record.setOldBalance(availableBalance);
-        record.setNewBalance(newBalance);
+        record.setOldBalance(totalBalance);
+        record.setNewBalance(totalBalance.subtract(productPrice));
         record.setSubmitAt(LocalDateTime.now());
         record.setCreateAt(LocalDateTime.now());
         record.setUpdateAt(LocalDateTime.now());

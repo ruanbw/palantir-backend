@@ -167,12 +167,29 @@ public class MemberWithdrawalServiceImpl extends ServiceImpl<MemberWithdrawalMap
             return false;
         }
 
-        // 审核拒绝：冻结余额退回可用余额
+        // 审核拒绝：冻结余额按原扣除比例退回（兼容旧数据：无明细则全部退回可用余额）
+        BigDecimal refundCommission = existing.getCommissionDeducted() != null ? existing.getCommissionDeducted() : BigDecimal.ZERO;
+        BigDecimal refundDownline = existing.getDownlineCommissionDeducted() != null ? existing.getDownlineCommissionDeducted() : BigDecimal.ZERO;
+        BigDecimal refundBalance = existing.getBalanceDeducted() != null ? existing.getBalanceDeducted() : existing.getAmount();
+        if (existing.getCommissionDeducted() == null && existing.getBalanceDeducted() == null && existing.getDownlineCommissionDeducted() == null) {
+            refundBalance = existing.getAmount();
+            refundCommission = BigDecimal.ZERO;
+            refundDownline = BigDecimal.ZERO;
+        }
+
         LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
         uw.eq(Member::getId, existing.getMemberId());
         uw.ge(Member::getFrozenAmount, existing.getAmount());
         uw.setSql("frozen_amount = frozen_amount - " + existing.getAmount().toPlainString());
-        uw.setSql("available_balance = available_balance + " + existing.getAmount().toPlainString());
+        if (refundCommission.compareTo(BigDecimal.ZERO) > 0) {
+            uw.setSql("task_commission = task_commission + " + refundCommission.toPlainString());
+        }
+        if (refundDownline.compareTo(BigDecimal.ZERO) > 0) {
+            uw.setSql("downline_commission = downline_commission + " + refundDownline.toPlainString());
+        }
+        if (refundBalance.compareTo(BigDecimal.ZERO) > 0) {
+            uw.setSql("available_balance = available_balance + " + refundBalance.toPlainString());
+        }
         uw.set(Member::getUpdateAt, now);
         return memberMapper.update(null, uw) > 0;
     }

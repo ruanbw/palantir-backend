@@ -518,7 +518,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
         BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
-        BigDecimal totalAvail = availBalance.add(taskCommission);
+        BigDecimal downlineCommission = member.getDownlineCommission() == null ? BigDecimal.ZERO : member.getDownlineCommission();
+        BigDecimal totalAvail = availBalance.add(taskCommission).add(downlineCommission);
         if (totalAvail.compareTo(amount) < 0) {
             return Optional.of("Insufficient available balance");
         }
@@ -547,17 +548,32 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to save withdrawal record");
         }
 
-        // 计算扣减金额：优先从taskCommission扣减，不足部分从availableBalance扣减
+        // 计算扣减金额：优先taskCommission，再downlineCommission，最后availableBalance
         BigDecimal commissionToDeduct = taskCommission.compareTo(amount) >= 0 ? amount : taskCommission;
-        BigDecimal balanceToDeduct = amount.subtract(commissionToDeduct);
+        BigDecimal remainingAfterTask = amount.subtract(commissionToDeduct);
+        BigDecimal downlineToDeduct = downlineCommission.compareTo(remainingAfterTask) >= 0 ? remainingAfterTask : downlineCommission;
+        BigDecimal balanceToDeduct = amount.subtract(commissionToDeduct).subtract(downlineToDeduct);
+
+        // 记录扣除明细，用于审核拒绝时按原比例退回
+        withdrawal.setCommissionDeducted(commissionToDeduct);
+        withdrawal.setDownlineCommissionDeducted(downlineToDeduct);
+        withdrawal.setBalanceDeducted(balanceToDeduct);
+        if (!memberWithdrawalService.updateById(withdrawal)) {
+            return Optional.of("Failed to update withdrawal deduction details");
+        }
 
         LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
         withdrawUw.eq(Member::getId, memberId);
-        // 校验条件：availableBalance足够扣减balanceToDeduct
+        // 校验条件
         withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);
         // 发起提现：先冻结金额（审核通过再计入提现统计）
         if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.ge(Member::getTaskCommission, commissionToDeduct);
             withdrawUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
+        }
+        if (downlineToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.ge(Member::getDownlineCommission, downlineToDeduct);
+            withdrawUw.setSql("downline_commission = downline_commission - " + downlineToDeduct.toPlainString());
         }
         if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
             withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
@@ -855,7 +871,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         BigDecimal deduct = signedAmount.abs();
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
         BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
-        BigDecimal totalAvail = availBalance.add(taskCommission);
+        BigDecimal downlineCommission = member.getDownlineCommission() == null ? BigDecimal.ZERO : member.getDownlineCommission();
+        BigDecimal totalAvail = availBalance.add(taskCommission).add(downlineCommission);
         if (totalAvail.compareTo(deduct) < 0) {
             return Optional.of("Insufficient available balance");
         }
@@ -877,14 +894,29 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to save withdrawal record");
         }
 
-        // 计算扣减金额：优先从taskCommission扣减，不足部分从availableBalance扣减
+        // 计算扣减金额：优先taskCommission，再downlineCommission，最后availableBalance
         BigDecimal commissionToDeduct = taskCommission.compareTo(deduct) >= 0 ? deduct : taskCommission;
-        BigDecimal balanceToDeduct = deduct.subtract(commissionToDeduct);
+        BigDecimal remainingAfterTask = deduct.subtract(commissionToDeduct);
+        BigDecimal downlineToDeduct = downlineCommission.compareTo(remainingAfterTask) >= 0 ? remainingAfterTask : downlineCommission;
+        BigDecimal balanceToDeduct = deduct.subtract(commissionToDeduct).subtract(downlineToDeduct);
+
+        // 记录扣除明细，用于后续按原比例退回
+        withdrawal.setCommissionDeducted(commissionToDeduct);
+        withdrawal.setDownlineCommissionDeducted(downlineToDeduct);
+        withdrawal.setBalanceDeducted(balanceToDeduct);
+        if (!memberWithdrawalService.updateById(withdrawal)) {
+            return Optional.of("Failed to update withdrawal deduction details");
+        }
 
         LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
         withdrawUw.eq(Member::getId, memberId);
         if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.ge(Member::getTaskCommission, commissionToDeduct);
             withdrawUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
+        }
+        if (downlineToDeduct.compareTo(BigDecimal.ZERO) > 0) {
+            withdrawUw.ge(Member::getDownlineCommission, downlineToDeduct);
+            withdrawUw.setSql("downline_commission = downline_commission - " + downlineToDeduct.toPlainString());
         }
         if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
             withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);

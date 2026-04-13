@@ -159,13 +159,15 @@ public interface MemberConverter {
     default void calculateTotalAvailableBalance(@MappingTarget MemberPageVo vo) {
         BigDecimal availableBalance = vo.getAvailableBalance() != null ? vo.getAvailableBalance() : BigDecimal.ZERO;
         BigDecimal taskCommission = vo.getTaskCommission() != null ? vo.getTaskCommission() : BigDecimal.ZERO;
-        vo.setTotalAvailableBalance(availableBalance.add(taskCommission));
+        BigDecimal downlineCommission = vo.getDownlineCommission() != null ? vo.getDownlineCommission() : BigDecimal.ZERO;
+        vo.setTotalAvailableBalance(availableBalance.add(taskCommission).add(downlineCommission));
     }
 
     @AfterMapping
     default void calculateTotalAvailableBalance(@MappingTarget MemberDetailVo vo) {
         BigDecimal availableBalance = vo.getAvailableBalance() != null ? vo.getAvailableBalance() : BigDecimal.ZERO;
         BigDecimal taskCommission = vo.getTaskCommission() != null ? vo.getTaskCommission() : BigDecimal.ZERO;
-        vo.setTotalAvailableBalance(availableBalance.add(taskCommission));
+        BigDecimal downlineCommission = vo.getDownlineCommission() != null ? vo.getDownlineCommission() : BigDecimal.ZERO;
+        vo.setTotalAvailableBalance(availableBalance.add(taskCommission).add(downlineCommission));
     }
 }
