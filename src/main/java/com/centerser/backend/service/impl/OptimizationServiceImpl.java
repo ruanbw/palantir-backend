@@ -239,6 +239,21 @@ public class OptimizationServiceImpl implements OptimizationService {
     }
 
     @Override
+    public Page<OptimizationRecordVo> pageByMemberId(Long memberId, Long current, Long size) {
+        Page<OptimizationRecord> page = new Page<>(current, size);
+        QueryWrapper<OptimizationRecord> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("member_id", memberId);
+        queryWrapper.orderByDesc("create_at");
+
+        Page<OptimizationRecord> result = optimizationRecordMapper.selectPage(page, queryWrapper);
+        List<OptimizationRecordVo> voList = result.getRecords().stream()
+                .map(this::convertToVo)
+                .collect(Collectors.toList());
+
+        return new Page<>(voList, result.getCurrent(), result.getSize(), result.getTotal());
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void resetTaskProgress(Long memberId) {
         memberTaskService.resetTaskProgress(memberId);
