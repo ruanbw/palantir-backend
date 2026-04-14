@@ -68,13 +68,10 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Service is currently unavailable, please try again later");
         }
 
-        // 2. 验证总余额 >= 100（availableBalance + taskCommission + downlineCommission）
+        // 2. 验证可用余额 >= 100
         BigDecimal availableBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
-        BigDecimal downlineCommission = member.getDownlineCommission() == null ? BigDecimal.ZERO : member.getDownlineCommission();
-        BigDecimal totalBalance = availableBalance.add(taskCommission).add(downlineCommission);
-        if (totalBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
-            throw new RuntimeException("Minimum balance for optimization is 100, current balance: " + totalBalance);
+        if (availableBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
+            throw new RuntimeException("Minimum balance for optimization is 100, current balance: " + availableBalance);
         }
 
         // 3. 验证任务进度 < 100%
@@ -84,43 +81,28 @@ public class OptimizationServiceImpl implements OptimizationService {
         }
 
         // 4. 从商品列表中随机选择一个商品
-        Product product = getRandomProduct();
+        Product product = getRandomProduct(availableBalance);
         if (product == null) {
             throw new RuntimeException("No products available");
         }
 
-        // 5. 验证总余额 >= 商品价格
+        // 5. 验证可用余额 >= 商品价格
         BigDecimal productPrice = product.getPrice();
         if (productPrice == null) {
             throw new RuntimeException("Product price error");
         }
-        if (totalBalance.compareTo(productPrice) < 0) {
-            throw new RuntimeException("Insufficient balance, required: " + productPrice + ", current balance: " + totalBalance);
+        if (availableBalance.compareTo(productPrice) < 0) {
+            throw new RuntimeException("Insufficient balance, required: " + productPrice + ", current balance: " + availableBalance);
         }
 
         // 6. 计算利润 = 商品价格 × VIP佣金比例 / 100
         BigDecimal profit = calculateProfit(member.getVipLevel(), productPrice);
 
-        // 7. 扣除会员余额（商品价格）：优先taskCommission，再downlineCommission，最后availableBalance
-        BigDecimal commissionToDeduct = taskCommission.compareTo(productPrice) >= 0 ? productPrice : taskCommission;
-        BigDecimal remainingAfterTask = productPrice.subtract(commissionToDeduct);
-        BigDecimal downlineToDeduct = downlineCommission.compareTo(remainingAfterTask) >= 0 ? remainingAfterTask : downlineCommission;
-        BigDecimal balanceToDeduct = productPrice.subtract(commissionToDeduct).subtract(downlineToDeduct);
-
+        // 7. 扣除会员可用余额（商品价格）
         LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
         balanceUw.eq(Member::getId, memberId);
-        if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            balanceUw.ge(Member::getTaskCommission, commissionToDeduct);
-            balanceUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
-        }
-        if (downlineToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            balanceUw.ge(Member::getDownlineCommission, downlineToDeduct);
-            balanceUw.setSql("downline_commission = downline_commission - " + downlineToDeduct.toPlainString());
-        }
-        if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            balanceUw.ge(Member::getAvailableBalance, balanceToDeduct);
-            balanceUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
-        }
+        balanceUw.ge(Member::getAvailableBalance, productPrice);
+        balanceUw.setSql("available_balance = available_balance - " + productPrice.toPlainString());
         balanceUw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, balanceUw) == 0) {
@@ -137,8 +119,8 @@ public class OptimizationServiceImpl implements OptimizationService {
         record.setProfit(profit);
         record.setCommissionRate(getCommissionRate(member.getVipLevel()));
         record.setStatus(OptimizationStatusEnum.SUBMITTED.getValue());
-        record.setOldBalance(totalBalance);
-        record.setNewBalance(totalBalance.subtract(productPrice));
+        record.setOldBalance(availableBalance);
+        record.setNewBalance(availableBalance.subtract(productPrice));
         record.setSubmitAt(LocalDateTime.now());
         record.setCreateAt(LocalDateTime.now());
         record.setUpdateAt(LocalDateTime.now());
@@ -170,19 +152,21 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Optimization record status incorrect, current status: " + record.getStatus());
         }
 
-        // 3. 增加会员任务佣金（利润金额）
+        // 3. 增加会员任务佣金（利润金额），同时利润也加入可用余额
         BigDecimal profit = record.getProfit();
+        BigDecimal productPrice = record.getProductPrice();
+
         LambdaUpdateWrapper<Member> commissionUw = new LambdaUpdateWrapper<>();
         commissionUw.eq(Member::getId, memberId);
         commissionUw.setSql("task_commission = task_commission + " + profit.toPlainString());
+        commissionUw.setSql("available_balance = available_balance + " + profit.toPlainString());
         commissionUw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, commissionUw) == 0) {
-            throw new RuntimeException("Failed to increase task commission");
+            throw new RuntimeException("Failed to increase task commission and balance");
         }
 
         // 4. 返还会员余额（商品金额）
-        BigDecimal productPrice = record.getProductPrice();
         LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
         balanceUw.eq(Member::getId, memberId);
         balanceUw.setSql("available_balance = available_balance + " + productPrice.toPlainString());
@@ -199,15 +183,23 @@ public class OptimizationServiceImpl implements OptimizationService {
         }
         BigDecimal chainTarget = resolveChainTargetAmount(member);
         if (chainTarget != null) {
+            boolean isNegativeChainFreeze = chainTarget.compareTo(BigDecimal.ZERO) < 0;
             LambdaUpdateWrapper<Member> chainUw = new LambdaUpdateWrapper<>();
             chainUw.eq(Member::getId, memberId);
-            chainUw.set(Member::getAvailableBalance, chainTarget);
+            if (isNegativeChainFreeze) {
+                // 负金额连单：冻结全部当前可用余额，并将可用余额设为负数目标
+                chainUw.setSql("frozen_amount = frozen_amount + available_balance");
+                chainUw.setSql("chain_frozen_amount = chain_frozen_amount + available_balance");
+                chainUw.set(Member::getAvailableBalance, chainTarget);
+            } else {
+                chainUw.set(Member::getAvailableBalance, chainTarget);
+            }
             chainUw.set(Member::getUpdateAt, LocalDateTime.now());
             if (memberMapper.update(null, chainUw) == 0) {
                 throw new RuntimeException("连单余额调整失败，请重试");
             }
-            log.info("会员[{}]命中连单，任务序号[{}]，余额已调整至[{}]",
-                    memberId, (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1, chainTarget);
+            log.info("会员[{}]命中连单（提前触发），下一任务序号[{}]，余额已调整至[{}]，负金额冻结[{}]",
+                    memberId, (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 2, chainTarget, isNegativeChainFreeze);
         }
 
         // 6. 更新任务进度（completedTasks++）
@@ -278,26 +270,65 @@ public class OptimizationServiceImpl implements OptimizationService {
     }
 
     /**
-     * 从商品列表中随机选择一个商品
+     * 从商品列表中选择一个价格接近可用余额的商品
+     * 优先从 [availableBalance * low%, availableBalance * high%] 区间内随机选择
+     * 若无符合区间的商品，则选择价格最接近可用余额的（且不超过可用余额）
      */
-    private Product getRandomProduct() {
+    private Product getRandomProduct(BigDecimal availableBalance) {
         List<Product> products = productService.lambdaQuery().list();
         if (products == null || products.isEmpty()) {
             return null;
         }
-        // 随机选择一个商品
-        int randomIndex = (int) (Math.random() * products.size());
-        return products.get(randomIndex);
+
+        // 过滤掉价格超过可用余额的商品
+        List<Product> affordable = products.stream()
+                .filter(p -> p.getPrice() != null && p.getPrice().compareTo(availableBalance) <= 0)
+                .toList();
+
+        if (affordable.isEmpty()) {
+            return null;
+        }
+
+        // 从 PublicConfig 读取价格百分比区间
+        PublicConfig config = publicConfigService.get();
+        BigDecimal lowPercent = config != null && config.getProductLowWeightPercent() != null
+                ? config.getProductLowWeightPercent() : BigDecimal.ZERO;
+        BigDecimal highPercent = config != null && config.getProductHighPercent() != null
+                ? config.getProductHighPercent() : new BigDecimal("100");
+
+        BigDecimal lowPrice = availableBalance.multiply(lowPercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal highPrice = availableBalance.multiply(highPercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+
+        // 筛选价格在区间内的商品
+        List<Product> inRange = affordable.stream()
+                .filter(p -> p.getPrice().compareTo(lowPrice) >= 0 && p.getPrice().compareTo(highPrice) <= 0)
+                .toList();
+
+        if (!inRange.isEmpty()) {
+            // 区间内有商品，随机选一个
+            int randomIndex = (int) (Math.random() * inRange.size());
+            return inRange.get(randomIndex);
+        }
+
+        // 无符合区间的商品，选价格最接近可用余额的
+        return affordable.stream()
+                .min((p1, p2) -> {
+                    BigDecimal diff1 = availableBalance.subtract(p1.getPrice()).abs();
+                    BigDecimal diff2 = availableBalance.subtract(p2.getPrice()).abs();
+                    return diff1.compareTo(diff2);
+                })
+                .orElse(null);
     }
 
     /**
-     * 判断当前即将创建的任务是否为连单，并返回目标余额
+     * 连单提前触发：在当前单完成时，检查下一单是否匹配连单配置。
+     * 例如 chain1="3" 表示在第 2 单完成时（即将进入第 3 单）触发连单。
      *
      * @param member 会员实体
      * @return 连单目标金额，非连单返回 null
      */
     private BigDecimal resolveChainTargetAmount(Member member) {
-        int nextTask = (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1;
+        int nextTask = (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 2;
         String nextTaskStr = String.valueOf(nextTask);
 
         if (nextTaskStr.equals(member.getChain1()) && member.getChain1Amount() != null) {

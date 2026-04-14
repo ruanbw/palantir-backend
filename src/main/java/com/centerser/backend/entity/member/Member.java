@@ -86,6 +86,12 @@ public class Member extends BaseEntity {
      */
     private BigDecimal frozenAmount;
 
+    /**
+     * 连单冻结余额（new版负金额连单时使用）
+     */
+    @TableField("chain_frozen_amount")
+    private BigDecimal chainFrozenAmount;
+
     private BigDecimal taskCommission;
 
     private BigDecimal downlineCommission;

@@ -300,9 +300,27 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         recharge.setUpdateAt(now);
         memberRechargeService.save(recharge);
 
+        BigDecimal currentAvail = member.getAvailableBalance() != null ? member.getAvailableBalance() : BigDecimal.ZERO;
+        BigDecimal chainFrozen = member.getChainFrozenAmount() != null ? member.getChainFrozenAmount() : BigDecimal.ZERO;
+        boolean isNegativeChain = currentAvail.compareTo(BigDecimal.ZERO) < 0
+                && chainFrozen.compareTo(BigDecimal.ZERO) > 0;
+
         LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
         uw.eq(Member::getId, member.getId());
-        uw.setSql("available_balance = available_balance + " + amount.toPlainString());
+        if (isNegativeChain) {
+            boolean shouldUnfreeze = currentAvail.add(amount).compareTo(BigDecimal.ZERO) >= 0;
+            if (shouldUnfreeze) {
+                uw.setSql("available_balance = available_balance + chain_frozen_amount + " + amount.multiply(BigDecimal.valueOf(2)).toPlainString());
+                uw.setSql("frozen_amount = frozen_amount - chain_frozen_amount");
+                uw.set(Member::getChainFrozenAmount, BigDecimal.ZERO);
+            } else {
+                uw.setSql("available_balance = available_balance + " + amount.toPlainString());
+                uw.setSql("frozen_amount = frozen_amount + " + amount.toPlainString());
+                uw.setSql("chain_frozen_amount = chain_frozen_amount + " + amount.toPlainString());
+            }
+        } else {
+            uw.setSql("available_balance = available_balance + " + amount.toPlainString());
+        }
         uw.set(Member::getUpdateAt, now);
         this.update(uw);
     }
@@ -521,10 +539,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
 
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
-        BigDecimal downlineCommission = member.getDownlineCommission() == null ? BigDecimal.ZERO : member.getDownlineCommission();
-        BigDecimal totalAvail = availBalance.add(taskCommission).add(downlineCommission);
-        if (totalAvail.compareTo(amount) < 0) {
+        if (availBalance.compareTo(amount) < 0) {
             return Optional.of("Insufficient available balance");
         }
 
@@ -552,15 +567,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to save withdrawal record");
         }
 
-        // 计算扣减金额：优先taskCommission，再downlineCommission，最后availableBalance
-        BigDecimal commissionToDeduct = taskCommission.compareTo(amount) >= 0 ? amount : taskCommission;
-        BigDecimal remainingAfterTask = amount.subtract(commissionToDeduct);
-        BigDecimal downlineToDeduct = downlineCommission.compareTo(remainingAfterTask) >= 0 ? remainingAfterTask : downlineCommission;
-        BigDecimal balanceToDeduct = amount.subtract(commissionToDeduct).subtract(downlineToDeduct);
-
-        // 记录扣除明细，用于审核拒绝时按原比例退回
-        withdrawal.setCommissionDeducted(commissionToDeduct);
-        withdrawal.setDownlineCommissionDeducted(downlineToDeduct);
+        // 提现只从 availableBalance 扣除到 frozenAmount
+        BigDecimal balanceToDeduct = amount;
+        withdrawal.setCommissionDeducted(BigDecimal.ZERO);
+        withdrawal.setDownlineCommissionDeducted(BigDecimal.ZERO);
         withdrawal.setBalanceDeducted(balanceToDeduct);
         if (!memberWithdrawalService.updateById(withdrawal)) {
             return Optional.of("Failed to update withdrawal deduction details");
@@ -568,20 +578,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
         LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
         withdrawUw.eq(Member::getId, memberId);
-        // 校验条件
         withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);
-        // 发起提现：先冻结金额（审核通过再计入提现统计）
-        if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            withdrawUw.ge(Member::getTaskCommission, commissionToDeduct);
-            withdrawUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
-        }
-        if (downlineToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            withdrawUw.ge(Member::getDownlineCommission, downlineToDeduct);
-            withdrawUw.setSql("downline_commission = downline_commission - " + downlineToDeduct.toPlainString());
-        }
-        if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
-        }
+        withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
         withdrawUw.setSql("frozen_amount = frozen_amount + " + amount.toPlainString());
         withdrawUw.set(Member::getUpdateAt, now);
         if (!this.update(withdrawUw)) {
@@ -614,6 +612,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (member.getFrozenAmount() == null) {
             member.setFrozenAmount(BigDecimal.ZERO);
         }
+        member.setChainFrozenAmount(BigDecimal.ZERO);
         member.setTaskCommission(BigDecimal.ZERO);
         member.setDownlineCommission(BigDecimal.ZERO);
         member.setDepositAmount(BigDecimal.ZERO);
@@ -800,9 +799,27 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to save recharge record");
         }
 
+        BigDecimal currentAvail = member.getAvailableBalance() != null ? member.getAvailableBalance() : BigDecimal.ZERO;
+        BigDecimal chainFrozen = member.getChainFrozenAmount() != null ? member.getChainFrozenAmount() : BigDecimal.ZERO;
+        boolean isNegativeChain = currentAvail.compareTo(BigDecimal.ZERO) < 0
+                && chainFrozen.compareTo(BigDecimal.ZERO) > 0;
+
         LambdaUpdateWrapper<Member> rechargeUw = new LambdaUpdateWrapper<>();
         rechargeUw.eq(Member::getId, memberId);
-        rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
+        if (isNegativeChain) {
+            boolean shouldUnfreeze = currentAvail.add(delta).compareTo(BigDecimal.ZERO) >= 0;
+            if (shouldUnfreeze) {
+                rechargeUw.setSql("available_balance = available_balance + chain_frozen_amount + " + delta.multiply(BigDecimal.valueOf(2)).toPlainString());
+                rechargeUw.setSql("frozen_amount = frozen_amount - chain_frozen_amount");
+                rechargeUw.set(Member::getChainFrozenAmount, BigDecimal.ZERO);
+            } else {
+                rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
+                rechargeUw.setSql("frozen_amount = frozen_amount + " + delta.toPlainString());
+                rechargeUw.setSql("chain_frozen_amount = chain_frozen_amount + " + delta.toPlainString());
+            }
+        } else {
+            rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
+        }
         rechargeUw.setSql("deposit_amount = deposit_amount + " + delta.toPlainString());
         rechargeUw.setSql("number_deposits = number_deposits + 1");
         rechargeUw.set(Member::getUpdateAt, now);
@@ -839,9 +856,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                             LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
                             parentUw.eq(Member::getId, parentMemberId);
                             parentUw.setSql("downline_commission = downline_commission + " + rebateAmount.toPlainString());
+                            parentUw.setSql("available_balance = available_balance + " + rebateAmount.toPlainString());
                             parentUw.set(Member::getUpdateAt, now);
                             if (!this.update(parentUw)) {
-                                return Optional.of("Failed to update parent downline commission");
+                                return Optional.of("Failed to update parent downline commission and balance");
                             }
                         }
                     }
@@ -874,10 +892,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         LocalDateTime now = LocalDateTime.now();
         BigDecimal deduct = signedAmount.abs();
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        BigDecimal taskCommission = member.getTaskCommission() == null ? BigDecimal.ZERO : member.getTaskCommission();
-        BigDecimal downlineCommission = member.getDownlineCommission() == null ? BigDecimal.ZERO : member.getDownlineCommission();
-        BigDecimal totalAvail = availBalance.add(taskCommission).add(downlineCommission);
-        if (totalAvail.compareTo(deduct) < 0) {
+        if (availBalance.compareTo(deduct) < 0) {
             return Optional.of("Insufficient available balance");
         }
 
@@ -898,15 +913,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to save withdrawal record");
         }
 
-        // 计算扣减金额：优先taskCommission，再downlineCommission，最后availableBalance
-        BigDecimal commissionToDeduct = taskCommission.compareTo(deduct) >= 0 ? deduct : taskCommission;
-        BigDecimal remainingAfterTask = deduct.subtract(commissionToDeduct);
-        BigDecimal downlineToDeduct = downlineCommission.compareTo(remainingAfterTask) >= 0 ? remainingAfterTask : downlineCommission;
-        BigDecimal balanceToDeduct = deduct.subtract(commissionToDeduct).subtract(downlineToDeduct);
-
-        // 记录扣除明细，用于后续按原比例退回
-        withdrawal.setCommissionDeducted(commissionToDeduct);
-        withdrawal.setDownlineCommissionDeducted(downlineToDeduct);
+        // 后台扣款只从 availableBalance 扣除
+        BigDecimal balanceToDeduct = deduct;
+        withdrawal.setCommissionDeducted(BigDecimal.ZERO);
+        withdrawal.setDownlineCommissionDeducted(BigDecimal.ZERO);
         withdrawal.setBalanceDeducted(balanceToDeduct);
         if (!memberWithdrawalService.updateById(withdrawal)) {
             return Optional.of("Failed to update withdrawal deduction details");
@@ -914,18 +924,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
         LambdaUpdateWrapper<Member> withdrawUw = new LambdaUpdateWrapper<>();
         withdrawUw.eq(Member::getId, memberId);
-        if (commissionToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            withdrawUw.ge(Member::getTaskCommission, commissionToDeduct);
-            withdrawUw.setSql("task_commission = task_commission - " + commissionToDeduct.toPlainString());
-        }
-        if (downlineToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            withdrawUw.ge(Member::getDownlineCommission, downlineToDeduct);
-            withdrawUw.setSql("downline_commission = downline_commission - " + downlineToDeduct.toPlainString());
-        }
-        if (balanceToDeduct.compareTo(BigDecimal.ZERO) > 0) {
-            withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);
-            withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
-        }
+        withdrawUw.ge(Member::getAvailableBalance, balanceToDeduct);
+        withdrawUw.setSql("available_balance = available_balance - " + balanceToDeduct.toPlainString());
         withdrawUw.setSql("withdrawal_amount = withdrawal_amount + " + deduct.toPlainString());
         withdrawUw.setSql("number_withdrawals = number_withdrawals + 1");
         withdrawUw.set(Member::getUpdateAt, now);
@@ -1120,6 +1120,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         uw.set(Member::getChain3Amount, null);
         uw.set(Member::getComboCount, 0);
         uw.set(Member::getChainVersion, null);
+
+        BigDecimal chainFrozen = existing.getChainFrozenAmount() != null ? existing.getChainFrozenAmount() : BigDecimal.ZERO;
+        if (chainFrozen.compareTo(BigDecimal.ZERO) > 0) {
+            uw.setSql("available_balance = available_balance + chain_frozen_amount");
+            uw.setSql("frozen_amount = frozen_amount - chain_frozen_amount");
+            uw.set(Member::getChainFrozenAmount, BigDecimal.ZERO);
+        }
+
         uw.set(Member::getUpdateAt, LocalDateTime.now());
         return this.update(uw) ? Optional.empty() : Optional.of("Cancellation failed");
     }

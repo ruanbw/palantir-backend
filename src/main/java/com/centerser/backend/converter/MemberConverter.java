@@ -6,13 +6,9 @@ import com.centerser.backend.entity.member.dto.SaveMemberDto;
 import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
-import org.mapstruct.AfterMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
-import org.mapstruct.MappingTarget;
 import org.mapstruct.factory.Mappers;
-
-import java.math.BigDecimal;
 
 import java.util.List;
 
@@ -137,7 +133,6 @@ public interface MemberConverter {
     @Mapping(target = "vipLevelDetail", ignore = true)
     @Mapping(target = "agentUsername", ignore = true)
     @Mapping(target = "parentMemberUsername", ignore = true)
-    @Mapping(target = "totalAvailableBalance", ignore = true)
     MemberPageVo toPageVo(Member member);
 
     List<MemberPageVo> toPageVoList(List<Member> records);
@@ -147,27 +142,10 @@ public interface MemberConverter {
     @Mapping(target = "vipLevelDetail", ignore = true)
     @Mapping(target = "agentUsername", ignore = true)
     @Mapping(target = "parentMemberUsername", ignore = true)
-    @Mapping(target = "totalAvailableBalance", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestCount", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestNetwork", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestCurrency", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestAddress", ignore = true)
     @Mapping(target = "pendingWithdrawConfigRequestCreateAt", ignore = true)
     MemberDetailVo toDetailVo(Member member);
-
-    @AfterMapping
-    default void calculateTotalAvailableBalance(@MappingTarget MemberPageVo vo) {
-        BigDecimal availableBalance = vo.getAvailableBalance() != null ? vo.getAvailableBalance() : BigDecimal.ZERO;
-        BigDecimal taskCommission = vo.getTaskCommission() != null ? vo.getTaskCommission() : BigDecimal.ZERO;
-        BigDecimal downlineCommission = vo.getDownlineCommission() != null ? vo.getDownlineCommission() : BigDecimal.ZERO;
-        vo.setTotalAvailableBalance(availableBalance.add(taskCommission).add(downlineCommission));
-    }
-
-    @AfterMapping
-    default void calculateTotalAvailableBalance(@MappingTarget MemberDetailVo vo) {
-        BigDecimal availableBalance = vo.getAvailableBalance() != null ? vo.getAvailableBalance() : BigDecimal.ZERO;
-        BigDecimal taskCommission = vo.getTaskCommission() != null ? vo.getTaskCommission() : BigDecimal.ZERO;
-        BigDecimal downlineCommission = vo.getDownlineCommission() != null ? vo.getDownlineCommission() : BigDecimal.ZERO;
-        vo.setTotalAvailableBalance(availableBalance.add(taskCommission).add(downlineCommission));
-    }
 }

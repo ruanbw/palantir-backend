@@ -1,5 +1,6 @@
 package com.centerser.backend.controller;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.centerser.backend.entity.auth.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -66,7 +67,8 @@ public class AuthController {
     @Operation(summary = "代理登录请求 SSE", description = "管理员端保持连接：收到代理登录请求后推送事件")
     @GetMapping(value = "/login-requests/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamLoginRequests() {
-        return loginRequestSseHub.register();
+        String tokenValue = StpUtil.getTokenValue();
+        return loginRequestSseHub.register(tokenValue);
     }
 
     /**

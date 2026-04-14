@@ -1,7 +1,9 @@
 package com.centerser.backend.sse;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.centerser.backend.entity.auth_login_request.AuthLoginRequest;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -9,25 +11,26 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 代理登录请求 SSE Hub
  *
- * 语义：只要管理员端 SSE 连接还保持，就视为“活跃在线”。
+ * 语义：只要管理员端 SSE 连接还保持，就视为"活跃在线"。
+ * 通过心跳机制保持连接存活，并刷新 Sa-Token 会话活跃时间。
  */
 @Component
 public class LoginRequestSseHub {
 
     private static final long DEFAULT_TIMEOUT_MS = 30L * 60L * 1000L; // 30 分钟
 
-    private final Set<SseEmitter> emitters = ConcurrentHashMap.newKeySet();
+    /** emitter → tokenValue，用于心跳时刷新 Sa-Token 活跃时间 */
+    private final ConcurrentHashMap<SseEmitter, String> emitters = new ConcurrentHashMap<>();
 
     @SuppressWarnings("null")
-    public SseEmitter register() {
+    public SseEmitter register(String tokenValue) {
         SseEmitter emitter = new SseEmitter(DEFAULT_TIMEOUT_MS);
-        emitters.add(emitter);
+        emitters.put(emitter, tokenValue);
 
         emitter.onCompletion(() -> emitters.remove(emitter));
         emitter.onTimeout(() -> emitters.remove(emitter));
@@ -46,6 +49,29 @@ public class LoginRequestSseHub {
         return emitter;
     }
 
+    /**
+     * 定时心跳：每 25 秒向所有连接发送 heartbeat 事件，
+     * 保持连接存活并刷新管理员的 Sa-Token 会话活跃时间。
+     */
+    @Scheduled(fixedRate = 25_000L)
+    public void heartbeat() {
+        Instant now = Instant.now();
+        for (Map.Entry<SseEmitter, String> entry : emitters.entrySet()) {
+            SseEmitter emitter = entry.getKey();
+            String tokenValue = entry.getValue();
+            try {
+                emitter.send(SseEmitter.event()
+                        .name("heartbeat")
+                        .data(Map.of("ts", now.toEpochMilli()), MediaType.APPLICATION_JSON));
+
+                // 刷新 Sa-Token 会话活跃时间，直接写 Redis，无需请求上下文
+                StpUtil.stpLogic.updateLastActiveToNow(tokenValue);
+            } catch (Exception e) {
+                emitters.remove(emitter);
+            }
+        }
+    }
+
     public void broadcastLoginRequestCreated(AuthLoginRequest req) {
         if (req == null) {
             return;
@@ -60,7 +86,7 @@ public class LoginRequestSseHub {
         payload.put("userAgent", req.getUserAgent());
         payload.put("createdAt", req.getCreateAt() == null ? null : req.getCreateAt().toString());
 
-        for (SseEmitter emitter : emitters) {
+        for (SseEmitter emitter : emitters.keySet()) {
             try {
                 emitter.send(SseEmitter.event()
                         .name("login_request_created")
@@ -71,4 +97,3 @@ public class LoginRequestSseHub {
         }
     }
 }
-

@@ -73,9 +73,6 @@ public class MemberDetailVo {
     @Schema(description = "可用余额")
     private BigDecimal availableBalance;
 
-    @Schema(description = "总可用余额（availableBalance + taskCommission）")
-    private BigDecimal totalAvailableBalance;
-
     @Schema(description = "今日收益（优化收益）")
     private BigDecimal todayProfit;
 
@@ -84,6 +81,9 @@ public class MemberDetailVo {
 
     @Schema(description = "冻结余额")
     private BigDecimal frozenAmount;
+
+    @Schema(description = "连单冻结余额")
+    private BigDecimal chainFrozenAmount;
 
     @Schema(description = "任务佣金")
     private BigDecimal taskCommission;
