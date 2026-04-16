@@ -101,7 +101,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     private static final String MEMBER_WITHDRAW_TYPE = "用户提现";
 
-    private static final String DOWNLINE_RECHARGE_REBATE_TYPE = "下级充值返利";
+
 
     private static final String LEDGER_CURRENCY = "USD";
 
@@ -364,6 +364,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             existing.setReputation(dto.getReputation());
         }
 
+        if (dto.getVipLevel() != null) {
+            existing.setVipLevel(dto.getVipLevel());
+        }
+
          if (dto.getWithdrawNetwork() != null) {
              existing.setWithdrawNetwork(dto.getWithdrawNetwork().trim());
          }
@@ -502,10 +506,10 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Please set withdrawal network, currency and address first");
         }
 
-        // 1. 信誉分判断：信誉分不足60不能提现
+        // 1. 信誉分判断：信誉分不足100不能提现
         Integer reputation = member.getReputation();
-        if (reputation == null || reputation < 60) {
-            return Optional.of("Insufficient reputation score for withdrawal");
+        if (reputation == null || reputation < 100) {
+            return Optional.of("信誉分不足100，无法提现");
         }
 
         // 2. 任务完成判断：需要完成过至少一组任务才能提现
@@ -826,47 +830,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (!this.update(rechargeUw)) {
             return Optional.of("Failed to update member balance");
         }
-
-        // ===== 后台充值返利给上级 =====
-        if (BACKEND_RECHARGE_TYPE.equals(rechargeType)) {
-            Long parentMemberId = member.getParentMemberId();
-            if (parentMemberId != null) {
-                PublicConfig config = publicConfigService.get();
-                BigDecimal rebatePercent = config != null ? config.getParentRebatePercent() : null;
-                if (rebatePercent != null && rebatePercent.compareTo(BigDecimal.ZERO) > 0) {
-                    BigDecimal rebateAmount = delta.multiply(rebatePercent)
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                    if (rebateAmount.compareTo(BigDecimal.ZERO) > 0) {
-                        Member parent = this.getById(parentMemberId);
-                        if (parent != null) {
-                            MemberRecharge parentRecharge = new MemberRecharge();
-                            parentRecharge.setMemberId(parentMemberId);
-                            parentRecharge.setMemberUsername(parent.getUsername());
-                            parentRecharge.setContact(parent.getMobile());
-                            parentRecharge.setAmount(rebateAmount);
-                            parentRecharge.setCurrency(LEDGER_CURRENCY);
-                            parentRecharge.setRechargeType(DOWNLINE_RECHARGE_REBATE_TYPE);
-                            parentRecharge.setRechargeAt(now);
-                            parentRecharge.setCreateAt(now);
-                            parentRecharge.setUpdateAt(now);
-                            if (!memberRechargeService.save(parentRecharge)) {
-                                return Optional.of("Failed to save parent rebate recharge record");
-                            }
-
-                            LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
-                            parentUw.eq(Member::getId, parentMemberId);
-                            parentUw.setSql("downline_commission = downline_commission + " + rebateAmount.toPlainString());
-                            parentUw.setSql("available_balance = available_balance + " + rebateAmount.toPlainString());
-                            parentUw.set(Member::getUpdateAt, now);
-                            if (!this.update(parentUw)) {
-                                return Optional.of("Failed to update parent downline commission and balance");
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // ===== 返利逻辑结束 =====
 
         return Optional.empty();
     }

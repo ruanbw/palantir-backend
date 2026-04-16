@@ -166,7 +166,33 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Failed to increase task commission and balance");
         }
 
-        // 4. 返还会员余额（商品金额）
+        // 4. 查询最新会员信息（用于下级佣金和连单判断）
+        Member member = memberMapper.selectById(memberId);
+        if (member == null) {
+            throw new RuntimeException("Member not found");
+        }
+
+        // 5. 下级佣金：下级完成优化时，利润 × 下级佣金参数，累加到上级的下级佣金和可用余额
+        if (member.getParentMemberId() != null) {
+            PublicConfig config = publicConfigService.get();
+            BigDecimal commissionPercent = config != null ? config.getParentRebatePercent() : null;
+            if (commissionPercent != null && commissionPercent.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal commission = profit.multiply(commissionPercent)
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                if (commission.compareTo(BigDecimal.ZERO) > 0) {
+                    LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
+                    parentUw.eq(Member::getId, member.getParentMemberId());
+                    parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
+                    parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
+                    parentUw.set(Member::getUpdateAt, LocalDateTime.now());
+                    memberMapper.update(null, parentUw);
+                    log.info("下级佣金：会员[{}]完成优化，上级[{}]获得佣金[{}]，利润[{}]，佣金比例[{}%]",
+                            memberId, member.getParentMemberId(), commission, profit, commissionPercent);
+                }
+            }
+        }
+
+        // 6. 返还会员余额（商品金额）
         LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
         balanceUw.eq(Member::getId, memberId);
         balanceUw.setSql("available_balance = available_balance + " + productPrice.toPlainString());
@@ -176,11 +202,7 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Failed to return balance");
         }
 
-        // 5. 连单处理：命中连单时，将余额直接设置为目标金额
-        Member member = memberMapper.selectById(memberId);
-        if (member == null) {
-            throw new RuntimeException("Member not found");
-        }
+        // 7. 连单处理：命中连单时，将余额直接设置为目标金额
         BigDecimal chainTarget = resolveChainTargetAmount(member);
         if (chainTarget != null) {
             boolean isNegativeChainFreeze = chainTarget.compareTo(BigDecimal.ZERO) < 0;
@@ -202,10 +224,10 @@ public class OptimizationServiceImpl implements OptimizationService {
                     memberId, (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 2, chainTarget, isNegativeChainFreeze);
         }
 
-        // 6. 更新任务进度（completedTasks++）
+        // 8. 更新任务进度（completedTasks++）
         memberTaskService.updateTaskProgress(memberId, 1);
 
-        // 7. 更新优化记录状态为 COMPLETED
+        // 9. 更新优化记录状态为 COMPLETED
         LambdaUpdateWrapper<OptimizationRecord> recordUw = new LambdaUpdateWrapper<>();
         recordUw.eq(OptimizationRecord::getId, record.getId());
         recordUw.set(OptimizationRecord::getStatus, OptimizationStatusEnum.COMPLETED.getValue());
