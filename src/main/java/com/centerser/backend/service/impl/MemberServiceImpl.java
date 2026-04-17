@@ -509,7 +509,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         // 1. 信誉分判断：信誉分不足100不能提现
         Integer reputation = member.getReputation();
         if (reputation == null || reputation < 100) {
-            return Optional.of("信誉分不足100，无法提现");
+            return Optional.of("Your credit score is below 100, and withdrawal is not available");
         }
 
         // 2. 任务完成判断：需要完成过至少一组任务才能提现
