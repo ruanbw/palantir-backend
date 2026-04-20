@@ -26,11 +26,11 @@ public class SaveAnnouncementDto {
     @Schema(description = "状态: 0=草稿, 1=已发布")
     private Integer status;
 
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd['T'][' ']HH:mm:ss")
     @Schema(description = "生效时间")
     private LocalDateTime startAt;
 
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd['T'][' ']HH:mm:ss")
     @Schema(description = "过期时间")
     private LocalDateTime endAt;
 }
