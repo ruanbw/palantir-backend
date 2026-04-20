@@ -80,8 +80,13 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException(taskProgress.getCannotOptimizeReason());
         }
 
-        // 4. 从商品列表中随机选择一个商品
-        Product product = getRandomProduct(availableBalance);
+        // 4. 从商品列表中选择商品：测试用户使用智能算法，正式用户随机选择
+        Product product;
+        if ("test".equals(member.getAccountKind())) {
+            product = getTargetedProduct(member, availableBalance);
+        } else {
+            product = getRandomProduct(availableBalance);
+        }
         if (product == null) {
             throw new RuntimeException("No products available");
         }
@@ -290,6 +295,120 @@ public class OptimizationServiceImpl implements OptimizationService {
     @Transactional(rollbackFor = Exception.class)
     public void resetTaskProgress(Long memberId) {
         memberTaskService.resetTaskProgress(memberId);
+    }
+
+    /**
+     * 测试用户智能商品选择：根据目标 taskCommission 和剩余任务数计算目标商品价格，
+     * 选择最接近目标价格的可选商品。
+     */
+    private Product getTargetedProduct(Member member, BigDecimal availableBalance) {
+        PublicConfig config = publicConfigService.get();
+        if (config == null) {
+            return getRandomProduct(availableBalance);
+        }
+
+        VipLevelEnum vipLevel = VipLevelEnum.getById(member.getVipLevel());
+        if (vipLevel == null) {
+            return getRandomProduct(availableBalance);
+        }
+
+        long totalTasks = config.getTaskByTier(vipLevel.getTier());
+        BigDecimal commissionRate = getCommissionRate(member.getVipLevel());
+
+        int completedTasks = member.getCompletedTasks() != null ? member.getCompletedTasks() : 0;
+        int remainingTasks = (int) totalTasks - completedTasks;
+
+        if (remainingTasks <= 0 || commissionRate.compareTo(BigDecimal.ZERO) == 0) {
+            return getRandomProduct(availableBalance);
+        }
+
+        // 目标 taskCommission（包含连单赠送），每次随机选取
+        BigDecimal[] targets = {new BigDecimal("265"), new BigDecimal("270"), new BigDecimal("275")};
+        BigDecimal targetTotalCommission = targets[(int) (Math.random() * targets.length)];
+        BigDecimal currentCommission = member.getTaskCommission() != null
+                ? member.getTaskCommission() : BigDecimal.ZERO;
+
+        BigDecimal remaining = targetTotalCommission.subtract(currentCommission);
+
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            return getLowestPriceProduct(availableBalance);
+        }
+
+        // 目标每任务利润 = remaining / remainingTasks
+        BigDecimal targetProfitPerTask = remaining.divide(
+                BigDecimal.valueOf(remainingTasks), 4, RoundingMode.HALF_UP);
+
+        // 反算目标商品价格 = 目标利润 / (佣金比例 / 100)
+        BigDecimal targetPrice = targetProfitPerTask.multiply(BigDecimal.valueOf(100))
+                .divide(commissionRate, 2, RoundingMode.HALF_UP);
+
+        return selectWeightedProduct(availableBalance, targetPrice);
+    }
+
+    /**
+     * 从价格不超过 availableBalance 的商品中，以加权随机方式选择商品。
+     * 价格越接近 targetPrice 权重越高，但不会每次都选同一个商品。
+     */
+    private Product selectWeightedProduct(BigDecimal availableBalance, BigDecimal targetPrice) {
+        List<Product> products = productService.lambdaQuery().list();
+        if (products == null || products.isEmpty()) {
+            return null;
+        }
+
+        List<Product> affordable = products.stream()
+                .filter(p -> p.getPrice() != null && p.getPrice().compareTo(availableBalance) <= 0)
+                .collect(Collectors.toList());
+
+        if (affordable.isEmpty()) {
+            return null;
+        }
+
+        if (affordable.size() == 1) {
+            return affordable.get(0);
+        }
+
+        // 按与目标价格的距离排序
+        affordable.sort((p1, p2) -> {
+            BigDecimal dist1 = targetPrice.subtract(p1.getPrice()).abs();
+            BigDecimal dist2 = targetPrice.subtract(p2.getPrice()).abs();
+            return dist1.compareTo(dist2);
+        });
+
+        // 取距离最近的前 10 个商品
+        int topK = Math.min(10, affordable.size());
+        List<Product> candidates = affordable.subList(0, topK);
+
+        // 反距离加权随机选择
+        double[] weights = new double[topK];
+        double totalWeight = 0;
+        for (int i = 0; i < topK; i++) {
+            BigDecimal distance = targetPrice.subtract(candidates.get(i).getPrice()).abs();
+            weights[i] = 1.0 / (distance.doubleValue() + 1);
+            totalWeight += weights[i];
+        }
+
+        double random = Math.random() * totalWeight;
+        double cumulative = 0;
+        for (int i = 0; i < topK; i++) {
+            cumulative += weights[i];
+            if (random < cumulative) {
+                return candidates.get(i);
+            }
+        }
+
+        return candidates.get(0);
+    }
+
+    private Product getLowestPriceProduct(BigDecimal availableBalance) {
+        List<Product> products = productService.lambdaQuery().list();
+        if (products == null || products.isEmpty()) {
+            return null;
+        }
+
+        return products.stream()
+                .filter(p -> p.getPrice() != null && p.getPrice().compareTo(availableBalance) <= 0)
+                .min((p1, p2) -> p1.getPrice().compareTo(p2.getPrice()))
+                .orElse(null);
     }
 
     /**
