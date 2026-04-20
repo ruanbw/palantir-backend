@@ -252,6 +252,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         Page<OptimizationRecord> page = new Page<>(current, size);
         QueryWrapper<OptimizationRecord> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("member_id", memberId);
+        queryWrapper.eq("record_type", "normal");
         if (status != null && !status.isEmpty()) {
             queryWrapper.eq("status", status);
         }
@@ -292,9 +293,8 @@ public class OptimizationServiceImpl implements OptimizationService {
     }
 
     /**
-     * 从商品列表中选择一个价格接近可用余额的商品
-     * 优先从 [availableBalance * low%, availableBalance * high%] 区间内随机选择
-     * 若无符合区间的商品，则选择价格最接近可用余额的（且不超过可用余额）
+     * 从商品列表中选择一个价格接近可用余额的商品（加权随机选择）
+     * 价格越接近 availableBalance 的商品被选中的概率越高
      */
     private Product getRandomProduct(BigDecimal availableBalance) {
         List<Product> products = productService.lambdaQuery().list();
@@ -305,41 +305,47 @@ public class OptimizationServiceImpl implements OptimizationService {
         // 过滤掉价格超过可用余额的商品
         List<Product> affordable = products.stream()
                 .filter(p -> p.getPrice() != null && p.getPrice().compareTo(availableBalance) <= 0)
-                .toList();
+                .collect(Collectors.toList());
 
         if (affordable.isEmpty()) {
             return null;
         }
 
-        // 从 PublicConfig 读取价格百分比区间
-        PublicConfig config = publicConfigService.get();
-        BigDecimal lowPercent = config != null && config.getProductLowWeightPercent() != null
-                ? config.getProductLowWeightPercent() : BigDecimal.ZERO;
-        BigDecimal highPercent = config != null && config.getProductHighPercent() != null
-                ? config.getProductHighPercent() : new BigDecimal("100");
-
-        BigDecimal lowPrice = availableBalance.multiply(lowPercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal highPrice = availableBalance.multiply(highPercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-
-        // 筛选价格在区间内的商品
-        List<Product> inRange = affordable.stream()
-                .filter(p -> p.getPrice().compareTo(lowPrice) >= 0 && p.getPrice().compareTo(highPrice) <= 0)
-                .toList();
-
-        if (!inRange.isEmpty()) {
-            // 区间内有商品，随机选一个
-            int randomIndex = (int) (Math.random() * inRange.size());
-            return inRange.get(randomIndex);
+        if (affordable.size() == 1) {
+            return affordable.get(0);
         }
 
-        // 无符合区间的商品，选价格最接近可用余额的
-        return affordable.stream()
-                .min((p1, p2) -> {
-                    BigDecimal diff1 = availableBalance.subtract(p1.getPrice()).abs();
-                    BigDecimal diff2 = availableBalance.subtract(p2.getPrice()).abs();
-                    return diff1.compareTo(diff2);
-                })
-                .orElse(null);
+        // 按价格与 availableBalance 的距离升序排序
+        affordable.sort((p1, p2) -> {
+            BigDecimal dist1 = availableBalance.subtract(p1.getPrice()).abs();
+            BigDecimal dist2 = availableBalance.subtract(p2.getPrice()).abs();
+            return dist1.compareTo(dist2);
+        });
+
+        // 只取价格最接近余额的前 5 个商品
+        int topK = Math.min(10, affordable.size());
+        List<Product> candidates = affordable.subList(0, topK);
+
+        // 反距离加权：距离越近权重越大，weight = 1 / (distance + 1)
+        double[] weights = new double[topK];
+        double totalWeight = 0;
+        for (int i = 0; i < topK; i++) {
+            BigDecimal distance = availableBalance.subtract(candidates.get(i).getPrice()).abs();
+            weights[i] = 1.0 / (distance.doubleValue() + 1);
+            totalWeight += weights[i];
+        }
+
+        // 加权随机选择
+        double random = Math.random() * totalWeight;
+        double cumulative = 0;
+        for (int i = 0; i < topK; i++) {
+            cumulative += weights[i];
+            if (random < cumulative) {
+                return candidates.get(i);
+            }
+        }
+
+        return candidates.get(0);
     }
 
     /**

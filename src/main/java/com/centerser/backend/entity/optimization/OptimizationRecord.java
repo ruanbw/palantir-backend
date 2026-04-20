@@ -64,4 +64,8 @@ public class OptimizationRecord extends BaseEntity {
     @Schema(description = "完成时间")
     @TableField("complete_at")
     private LocalDateTime completeAt;
+
+    @Schema(description = "记录类型: normal-普通优化, chain_bonus-连单赠送")
+    @TableField("record_type")
+    private String recordType;
 }

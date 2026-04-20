@@ -1,6 +1,7 @@
 package com.centerser.backend.service.impl;
 
 import com.centerser.backend.mapper.LoginLogMapper;
+import com.centerser.backend.entity.optimization.OptimizationRecord;
 import com.centerser.backend.mapper.OptimizationRecordMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -854,6 +855,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         } else {
             rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString() + bonusSql);
         }
+        if (chainBonus.compareTo(BigDecimal.ZERO) > 0) {
+            rechargeUw.setSql("task_commission = task_commission + " + chainBonus.toPlainString());
+        }
         rechargeUw.setSql("deposit_amount = deposit_amount + " + delta.toPlainString());
         rechargeUw.setSql("number_deposits = number_deposits + 1");
         rechargeUw.set(Member::getUpdateAt, now);
@@ -880,6 +884,42 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 }
             }
             memberRechargeService.save(bonusRecord);
+
+            // 创建优化记录以计入今日利润和总利润
+            OptimizationRecord profitRecord = new OptimizationRecord();
+            profitRecord.setMemberId(memberId);
+            profitRecord.setProductId(0L);
+            profitRecord.setProductName("连单赠送");
+            profitRecord.setProductPrice(delta);
+            profitRecord.setProfit(chainBonus);
+            profitRecord.setCommissionRate(new BigDecimal("10"));
+            profitRecord.setRecordType("chain_bonus");
+            profitRecord.setStatus("completed");
+            profitRecord.setOldBalance(currentAvail);
+            profitRecord.setNewBalance(currentAvail.add(chainBonus));
+            profitRecord.setSubmitAt(now);
+            profitRecord.setCompleteAt(now);
+            profitRecord.setCreateAt(now);
+            profitRecord.setUpdateAt(now);
+            optimizationRecordMapper.insert(profitRecord);
+
+            // 下级佣金：连单赠送利润 × 下级佣金参数，累加到上级的下级佣金和可用余额
+            if (member.getParentMemberId() != null) {
+                PublicConfig config = publicConfigService.get();
+                BigDecimal commissionPercent = config != null ? config.getParentRebatePercent() : null;
+                if (commissionPercent != null && commissionPercent.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal commission = chainBonus.multiply(commissionPercent)
+                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                    if (commission.compareTo(BigDecimal.ZERO) > 0) {
+                        LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
+                        parentUw.eq(Member::getId, member.getParentMemberId());
+                        parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
+                        parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
+                        parentUw.set(Member::getUpdateAt, now);
+                        this.update(parentUw);
+                    }
+                }
+            }
         }
 
         return Optional.empty();
