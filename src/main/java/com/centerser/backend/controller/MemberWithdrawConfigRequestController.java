@@ -4,6 +4,9 @@ import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member_withdraw_config_request.MemberWithdrawConfigRequest;
+import com.centerser.backend.entity.user.User;
+import com.centerser.backend.entity.user.UserType;
+import com.centerser.backend.utils.AgentScopeHelper;
 import com.centerser.backend.entity.member_withdraw_config_request.vo.MemberWithdrawConfigRequestPageVo;
 import com.centerser.backend.service.MemberWithdrawConfigRequestService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -74,7 +77,7 @@ public class MemberWithdrawConfigRequestController {
     public ApiResult<Void> approve(
             @Schema(description = "申请ID", example = "1") @PathVariable("id") Long id) {
         MemberWithdrawConfigRequest entity = memberWithdrawConfigRequestService.getById(id);
-        if (entity == null) {
+        if (entity == null || !isAgentScopeAllowed(entity)) {
             return ApiResult.error("申请记录不存在");
         }
         Optional<String> err = memberWithdrawConfigRequestService.approveById(id);
@@ -90,7 +93,7 @@ public class MemberWithdrawConfigRequestController {
     public ApiResult<Void> reject(
             @Schema(description = "申请ID", example = "1") @PathVariable("id") Long id) {
         MemberWithdrawConfigRequest entity = memberWithdrawConfigRequestService.getById(id);
-        if (entity == null) {
+        if (entity == null || !isAgentScopeAllowed(entity)) {
             return ApiResult.error("申请记录不存在");
         }
         Optional<String> err = memberWithdrawConfigRequestService.rejectById(id);
@@ -98,5 +101,13 @@ public class MemberWithdrawConfigRequestController {
             return ApiResult.error(err.get());
         }
         return ApiResult.success("已拒绝");
+    }
+
+    private boolean isAgentScopeAllowed(MemberWithdrawConfigRequest entity) {
+        User currentUser = AgentScopeHelper.getCurrentUser();
+        if (currentUser == null || currentUser.getType() != UserType.agent) {
+            return true;
+        }
+        return currentUser.getId().equals(entity.getAgentUserId());
     }
 }

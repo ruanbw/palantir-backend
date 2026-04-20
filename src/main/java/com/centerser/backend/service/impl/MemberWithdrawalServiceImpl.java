@@ -11,8 +11,10 @@ import com.centerser.backend.entity.withdrawal.vo.MemberWithdrawalPageVo;
 import com.centerser.backend.mapper.MemberMapper;
 import com.centerser.backend.mapper.MemberWithdrawalMapper;
 import com.centerser.backend.service.MemberWithdrawalService;
+import com.centerser.backend.utils.DataMaskingUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import com.centerser.backend.utils.AgentScopeHelper;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -59,6 +61,10 @@ public class MemberWithdrawalServiceImpl extends ServiceImpl<MemberWithdrawalMap
         q.le(withdrawAtEnd != null, "withdraw_at", withdrawAtEnd);
         q.orderByDesc("withdraw_at");
 
+        // 代理数据范围过滤
+        String agentUsernameFilter = AgentScopeHelper.getAgentUsernameFilter();
+        q.eq(StringUtils.isNotBlank(agentUsernameFilter), "agent_username", agentUsernameFilter);
+
         Page<MemberWithdrawal> result = this.page(page, q);
         List<MemberWithdrawal> records = result.getRecords();
         if (records == null || records.isEmpty()) {
@@ -87,6 +93,15 @@ public class MemberWithdrawalServiceImpl extends ServiceImpl<MemberWithdrawalMap
             }
         }
         List<MemberWithdrawalPageVo> voList = MemberWithdrawalConverter.INSTANCE.toPageVoList(records);
+
+        // 代理用户数据脱敏
+        if (DataMaskingUtil.shouldMask()) {
+            for (MemberWithdrawalPageVo vo : voList) {
+                vo.setMemberUsername(DataMaskingUtil.maskUsername(vo.getMemberUsername()));
+                vo.setContact(DataMaskingUtil.maskMobile(vo.getContact()));
+            }
+        }
+
         return new Page<>(voList, result.getCurrent(), result.getSize(), result.getTotal());
     }
 
@@ -179,10 +194,14 @@ public class MemberWithdrawalServiceImpl extends ServiceImpl<MemberWithdrawalMap
 
     @Override
     public long countPending() {
-        return this.lambdaQuery()
+        String agentUsernameFilter = AgentScopeHelper.getAgentUsernameFilter();
+        var query = this.lambdaQuery()
                 .eq(MemberWithdrawal::getStatus, "pending")
-                .isNull(MemberWithdrawal::getAdminReadAt)
-                .count();
+                .isNull(MemberWithdrawal::getAdminReadAt);
+        if (StringUtils.isNotBlank(agentUsernameFilter)) {
+            query.eq(MemberWithdrawal::getAgentUsername, agentUsernameFilter);
+        }
+        return query.count();
     }
 }
 

@@ -4,6 +4,7 @@ import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.optimization.vo.OptimizationRecordVo;
+import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.OptimizationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberAccountChangeController {
 
     private final OptimizationService optimizationService;
+    private final MemberService memberService;
 
-    public MemberAccountChangeController(OptimizationService optimizationService) {
+    public MemberAccountChangeController(OptimizationService optimizationService, MemberService memberService) {
         this.optimizationService = optimizationService;
+        this.memberService = memberService;
     }
 
     @GetMapping
@@ -34,6 +37,9 @@ public class MemberAccountChangeController {
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
             @Schema(description = "会员ID") @RequestParam(name = "memberId") Long memberId) {
+        if (memberService.getAccessibleById(memberId) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Page<OptimizationRecordVo> pageVo = optimizationService.pageByMemberId(memberId, current, size);
         return ApiResult.success(pageVo);
     }

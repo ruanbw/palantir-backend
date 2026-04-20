@@ -12,6 +12,7 @@ import com.centerser.backend.mapper.MemberWithdrawConfigRequestMapper;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawConfigRequestService;
 import com.centerser.backend.service.UserService;
+import com.centerser.backend.utils.AgentScopeHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -134,6 +135,12 @@ public class MemberWithdrawConfigRequestServiceImpl
             if (agentIdFilter.isEmpty()) {
                 return new Page<>(new ArrayList<>(), current, size, 0L);
             }
+        }
+
+        // 代理用户强制过滤为仅自己所属数据
+        Long scopeAgentId = AgentScopeHelper.getAgentUserIdFilter();
+        if (scopeAgentId != null) {
+            agentIdFilter = List.of(scopeAgentId);
         }
 
         Page<MemberWithdrawConfigRequest> page = new Page<>(current, size);
@@ -299,10 +306,14 @@ public class MemberWithdrawConfigRequestServiceImpl
 
     @Override
     public long countPending() {
-        return this.lambdaQuery()
+        Long agentUserId = AgentScopeHelper.getAgentUserIdFilter();
+        var query = this.lambdaQuery()
                 .eq(MemberWithdrawConfigRequest::getStatus, STATUS_PENDING)
-                .isNull(MemberWithdrawConfigRequest::getAdminReadAt)
-                .count();
+                .isNull(MemberWithdrawConfigRequest::getAdminReadAt);
+        if (agentUserId != null) {
+            query.eq(MemberWithdrawConfigRequest::getAgentUserId, agentUserId);
+        }
+        return query.count();
     }
 
     @Override

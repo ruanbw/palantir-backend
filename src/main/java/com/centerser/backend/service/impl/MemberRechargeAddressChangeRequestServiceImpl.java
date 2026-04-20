@@ -15,6 +15,7 @@ import com.centerser.backend.mapper.MemberRechargeAddressChangeRequestMapper;
 import com.centerser.backend.service.MemberRechargeAddressChangeRequestService;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.UserService;
+import com.centerser.backend.utils.AgentScopeHelper;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.apache.commons.lang3.StringUtils;
@@ -49,15 +50,19 @@ public class MemberRechargeAddressChangeRequestServiceImpl
 
     @Override
     public long countAdminNetworkAndAddressBlank() {
-        return this.lambdaQuery()
+        Long agentUserId = AgentScopeHelper.getAgentUserIdFilter();
+        var query = this.lambdaQuery()
                 .and(w -> w.isNull(MemberRechargeAddressChangeRequest::getAdminNetwork)
                         .or()
                         .eq(MemberRechargeAddressChangeRequest::getAdminNetwork, ""))
                 .and(w -> w.isNull(MemberRechargeAddressChangeRequest::getAdminAddress)
                         .or()
                         .eq(MemberRechargeAddressChangeRequest::getAdminAddress, ""))
-                .isNull(MemberRechargeAddressChangeRequest::getAdminReadAt)
-                .count();
+                .isNull(MemberRechargeAddressChangeRequest::getAdminReadAt);
+        if (agentUserId != null) {
+            query.eq(MemberRechargeAddressChangeRequest::getAgentUserId, agentUserId);
+        }
+        return query.count();
     }
 
     @Override
@@ -135,6 +140,12 @@ public class MemberRechargeAddressChangeRequestServiceImpl
             if (agentIdFilter.isEmpty()) {
                 return new Page<>(new ArrayList<>(), current, size, 0L);
             }
+        }
+
+        // 代理用户强制过滤为仅自己所属数据
+        Long scopeAgentId = AgentScopeHelper.getAgentUserIdFilter();
+        if (scopeAgentId != null) {
+            agentIdFilter = List.of(scopeAgentId);
         }
 
         Page<MemberRechargeAddressChangeRequest> page = new Page<>(current, size);

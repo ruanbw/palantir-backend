@@ -58,9 +58,10 @@ public class UserController {
     public ApiResult<Page<UserPageVo>> page(
             @Schema(description = "当前页") @RequestParam(value = "current", defaultValue = "1") Long current,
             @Schema(description = "每页大小") @RequestParam(value = "size", defaultValue = "10") Long size,
+            @Schema(description = "用户名") @RequestParam(value = "username", required = false) String username,
             @Schema(description = "真实姓名") @RequestParam(value = "nickName", required = false) String nickName,
             @Schema(description = "用户类型：system/agent") @RequestParam(value = "type", required = false) UserType type) {
-        Page<UserPageVo> page = userService.page(current, size, nickName, type);
+        Page<UserPageVo> page = userService.page(current, size, username,nickName, type);
         return ApiResult.success(page);
     }
 

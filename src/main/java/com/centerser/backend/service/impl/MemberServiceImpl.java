@@ -20,6 +20,7 @@ import com.centerser.backend.entity.viplevel.VipLevelEnum;
 import com.centerser.backend.entity.viplevel.vo.VipLevelDetailVo;
 import com.centerser.backend.entity.user.User;
 import com.centerser.backend.entity.member_recharge.MemberRecharge;
+import com.centerser.backend.entity.member_recharge.RechargeTypeEnum;
 import com.centerser.backend.entity.member_check_in_log.MemberCheckInLog;
 import com.centerser.backend.entity.withdrawal.MemberWithdrawal;
 import com.centerser.backend.mapper.MemberMapper;
@@ -34,6 +35,7 @@ import com.centerser.backend.service.UserService;
 import com.centerser.backend.entity.network_address.NetworkAddress;
 import com.centerser.backend.config.satoken.StpMemberUtil;
 import com.centerser.backend.constant.RedisCacheKeys;
+import com.centerser.backend.utils.AgentScopeHelper;
 import com.centerser.backend.utils.EncryptionUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -90,13 +92,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Autowired
     private OptimizationRecordMapper optimizationRecordMapper;
 
-    private static final String BACKEND_RECHARGE_TYPE = "后台充值";
-
-    /** 后台赠送余额对应充值记录类型 */
-    private static final String BACKEND_GIFT_RECHARGE_TYPE = "后台赠送";
-
-    private static final String REGISTER_GIFT_RECHARGE_TYPE = "注册赠送";
-
     private static final String BACKEND_WITHDRAW_TYPE = "后台扣款";
 
     private static final String MEMBER_WITHDRAW_TYPE = "用户提现";
@@ -144,6 +139,22 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         fillParentMemberInfoForPage(records);
 
         return new Page<>(records, result.getCurrent(), result.getSize(), result.getTotal());
+    }
+
+    @Override
+    public Member getAccessibleById(Long id) {
+        if (id == null) {
+            return null;
+        }
+        Member member = this.getById(id);
+        if (member == null) {
+            return null;
+        }
+        Long agentFilter = AgentScopeHelper.getAgentUserIdFilter();
+        if (agentFilter != null && !agentFilter.equals(member.getAgentUserId())) {
+            return null;
+        }
+        return member;
     }
 
     @Override
@@ -294,10 +305,16 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         recharge.setContact(member.getMobile());
         recharge.setAmount(amount);
         recharge.setCurrency(LEDGER_CURRENCY);
-        recharge.setRechargeType(REGISTER_GIFT_RECHARGE_TYPE);
+        recharge.setRechargeType(RechargeTypeEnum.REGISTER_REWARD.getValue());
         recharge.setRechargeAt(now);
         recharge.setCreateAt(now);
         recharge.setUpdateAt(now);
+        if (member.getAgentUserId() != null) {
+            User agent = userService.findUser(member.getAgentUserId());
+            if (agent != null) {
+                recharge.setAgentUsername(agent.getUsername());
+            }
+        }
         memberRechargeService.save(recharge);
 
         BigDecimal currentAvail = member.getAvailableBalance() != null ? member.getAvailableBalance() : BigDecimal.ZERO;
@@ -780,13 +797,13 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (member == null) {
             return Optional.of("Member not found");
         }
-        return applyBackendRechargeIncrease(member, amount, BACKEND_GIFT_RECHARGE_TYPE);
+        return applyBackendRechargeIncrease(member, amount, RechargeTypeEnum.REWARD);
     }
 
     /**
      * 后台增加可用余额并写入充值记录（正数）
      */
-    private Optional<String> applyBackendRechargeIncrease(Member member, BigDecimal delta, String rechargeType) {
+    private Optional<String> applyBackendRechargeIncrease(Member member, BigDecimal delta, RechargeTypeEnum rechargeType) {
         Long memberId = member.getId();
         LocalDateTime now = LocalDateTime.now();
         MemberRecharge recharge = new MemberRecharge();
@@ -795,10 +812,16 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         recharge.setContact(member.getMobile());
         recharge.setAmount(delta);
         recharge.setCurrency(LEDGER_CURRENCY);
-        recharge.setRechargeType(rechargeType);
+        recharge.setRechargeType(rechargeType.getValue());
         recharge.setRechargeAt(now);
         recharge.setCreateAt(now);
         recharge.setUpdateAt(now);
+        if (member.getAgentUserId() != null) {
+            User agent = userService.findUser(member.getAgentUserId());
+            if (agent != null) {
+                recharge.setAgentUsername(agent.getUsername());
+            }
+        }
         if (!memberRechargeService.save(recharge)) {
             return Optional.of("Failed to save recharge record");
         }
@@ -808,27 +831,55 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         boolean isNegativeChain = currentAvail.compareTo(BigDecimal.ZERO) < 0
                 && chainFrozen.compareTo(BigDecimal.ZERO) > 0;
 
+        // 连单赠送10%：仅后台充值且连单已触发（余额为负）时生效
+        BigDecimal chainBonus = BigDecimal.ZERO;
+        if (RechargeTypeEnum.RECHARGE.equals(rechargeType) && isNegativeChain) {
+            chainBonus = delta.multiply(new BigDecimal("0.10"));
+        }
+
         LambdaUpdateWrapper<Member> rechargeUw = new LambdaUpdateWrapper<>();
         rechargeUw.eq(Member::getId, memberId);
+        String bonusSql = chainBonus.compareTo(BigDecimal.ZERO) > 0 ? " + " + chainBonus.toPlainString() : "";
         if (isNegativeChain) {
             boolean shouldUnfreeze = currentAvail.add(delta).compareTo(BigDecimal.ZERO) >= 0;
             if (shouldUnfreeze) {
-                rechargeUw.setSql("available_balance = available_balance + chain_frozen_amount + " + delta.multiply(BigDecimal.valueOf(2)).toPlainString());
+                rechargeUw.setSql("available_balance = available_balance + chain_frozen_amount + " + delta.multiply(BigDecimal.valueOf(2)).toPlainString() + bonusSql);
                 rechargeUw.setSql("frozen_amount = frozen_amount - chain_frozen_amount");
                 rechargeUw.set(Member::getChainFrozenAmount, BigDecimal.ZERO);
             } else {
-                rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
+                rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString() + bonusSql);
                 rechargeUw.setSql("frozen_amount = frozen_amount + " + delta.toPlainString());
                 rechargeUw.setSql("chain_frozen_amount = chain_frozen_amount + " + delta.toPlainString());
             }
         } else {
-            rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
+            rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString() + bonusSql);
         }
         rechargeUw.setSql("deposit_amount = deposit_amount + " + delta.toPlainString());
         rechargeUw.setSql("number_deposits = number_deposits + 1");
         rechargeUw.set(Member::getUpdateAt, now);
         if (!this.update(rechargeUw)) {
             return Optional.of("Failed to update member balance");
+        }
+
+        // 连单赠送记录（对会员不可见）
+        if (chainBonus.compareTo(BigDecimal.ZERO) > 0) {
+            MemberRecharge bonusRecord = new MemberRecharge();
+            bonusRecord.setMemberId(memberId);
+            bonusRecord.setMemberUsername(member.getUsername());
+            bonusRecord.setContact(member.getMobile());
+            bonusRecord.setAmount(chainBonus);
+            bonusRecord.setCurrency(LEDGER_CURRENCY);
+            bonusRecord.setRechargeType(RechargeTypeEnum.REWARD.getValue());
+            bonusRecord.setRechargeAt(now);
+            bonusRecord.setCreateAt(now);
+            bonusRecord.setUpdateAt(now);
+            if (member.getAgentUserId() != null) {
+                User agent = userService.findUser(member.getAgentUserId());
+                if (agent != null) {
+                    bonusRecord.setAgentUsername(agent.getUsername());
+                }
+            }
+            memberRechargeService.save(bonusRecord);
         }
 
         return Optional.empty();
@@ -849,7 +900,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         }
 
         if (signedAmount.compareTo(BigDecimal.ZERO) > 0) {
-            return applyBackendRechargeIncrease(member, signedAmount, BACKEND_RECHARGE_TYPE);
+            return applyBackendRechargeIncrease(member, signedAmount, RechargeTypeEnum.RECHARGE);
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -1061,6 +1112,12 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         patch.setComboCount(comboCount);
         patch.setUpdateAt(LocalDateTime.now());
         return this.updateById(patch) ? Optional.empty() : Optional.of("Update failed");
+    }
+
+    private boolean hasActiveChain(Member member) {
+        return (member.getChain1() != null && !member.getChain1().isBlank())
+                || (member.getChain2() != null && !member.getChain2().isBlank())
+                || (member.getChain3() != null && !member.getChain3().isBlank());
     }
 
     @Override

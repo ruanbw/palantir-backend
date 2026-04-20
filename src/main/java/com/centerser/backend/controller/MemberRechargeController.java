@@ -6,6 +6,10 @@ import com.centerser.backend.converter.MemberRechargeConverter;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member_recharge.MemberRecharge;
+import com.centerser.backend.entity.user.User;
+import com.centerser.backend.entity.user.UserType;
+import com.centerser.backend.utils.AgentScopeHelper;
+import com.centerser.backend.utils.DataMaskingUtil;
 import com.centerser.backend.entity.member_recharge.vo.MemberRechargeDetailVo;
 import com.centerser.backend.entity.member_recharge.vo.MemberRechargePageVo;
 import com.centerser.backend.service.MemberRechargeService;
@@ -46,7 +50,7 @@ public class MemberRechargeController {
             @Schema(description = "关键词：匹配会员用户名或联系方式（手机号/邮箱等）") @RequestParam(name = "keyword",
                     required = false) String keyword,
             @Schema(description = "归属代理（模糊）") @RequestParam(name = "agentUsername", required = false) String agentUsername,
-            @Schema(description = "充值类型（精确）") @RequestParam(name = "rechargeType", required = false) String rechargeType,
+            @Schema(description = "充值类型（精确）：recharge / reward / register_reward") @RequestParam(name = "rechargeType", required = false) String rechargeType,
             @Schema(description = "充值时间起", example = "2026-03-01T00:00:00") @RequestParam(name = "rechargeAtStart",
                     required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime rechargeAtStart,
             @Schema(description = "充值时间止", example = "2026-03-31T23:59:59") @RequestParam(name = "rechargeAtEnd",
@@ -54,7 +58,7 @@ public class MemberRechargeController {
             @Schema(description = "最小金额") @RequestParam(name = "minAmount", required = false) BigDecimal minAmount,
             @Schema(description = "最大金额") @RequestParam(name = "maxAmount", required = false) BigDecimal maxAmount) {
         Page<MemberRechargePageVo> pageVo = memberRechargeService.pageRecharge(current, size, memberId, keyword,
-                agentUsername, rechargeType, rechargeAtStart, rechargeAtEnd, minAmount, maxAmount);
+                agentUsername, rechargeType, rechargeAtStart, rechargeAtEnd, minAmount, maxAmount, null);
         return ApiResult.success(pageVo);
     }
 
@@ -64,7 +68,7 @@ public class MemberRechargeController {
     public ApiResult<Page<MemberRechargePageVo>> myPage(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
-            @Schema(description = "充值类型（精确）") @RequestParam(name = "rechargeType", required = false) String rechargeType,
+            @Schema(description = "充值类型（精确）：recharge / reward / register_reward") @RequestParam(name = "rechargeType", required = false) String rechargeType,
             @Schema(description = "充值时间起", example = "2026-03-01T00:00:00") @RequestParam(name = "rechargeAtStart",
                     required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime rechargeAtStart,
             @Schema(description = "充值时间止", example = "2026-03-31T23:59:59") @RequestParam(name = "rechargeAtEnd",
@@ -73,7 +77,7 @@ public class MemberRechargeController {
             @Schema(description = "最大金额") @RequestParam(name = "maxAmount", required = false) BigDecimal maxAmount) {
         Long memberId = StpMemberUtil.STP_MEMBER.getLoginIdAsLong();
         Page<MemberRechargePageVo> pageVo = memberRechargeService.pageRecharge(current, size, memberId, null, null,
-                rechargeType, rechargeAtStart, rechargeAtEnd, minAmount, maxAmount);
+                rechargeType, rechargeAtStart, rechargeAtEnd, minAmount, maxAmount, null);
         return ApiResult.success(pageVo);
     }
 
@@ -83,9 +87,25 @@ public class MemberRechargeController {
     public ApiResult<MemberRechargeDetailVo> getById(
             @Schema(description = "充值记录ID", example = "1") @PathVariable("id") Long id) {
         MemberRecharge entity = memberRechargeService.getById(id);
-        if (entity == null) {
+        if (entity == null || !isAgentScopeAllowed(entity)) {
             return ApiResult.error("充值记录不存在");
         }
-        return ApiResult.success(MemberRechargeConverter.INSTANCE.toDetailVo(entity));
+        return ApiResult.success(maskIfAgent(MemberRechargeConverter.INSTANCE.toDetailVo(entity)));
+    }
+
+    private boolean isAgentScopeAllowed(MemberRecharge entity) {
+        User currentUser = AgentScopeHelper.getCurrentUser();
+        if (currentUser == null || currentUser.getType() != UserType.agent) {
+            return true;
+        }
+        return currentUser.getUsername().equals(entity.getAgentUsername());
+    }
+
+    private MemberRechargeDetailVo maskIfAgent(MemberRechargeDetailVo vo) {
+        if (vo != null && DataMaskingUtil.shouldMask()) {
+            vo.setMemberUsername(DataMaskingUtil.maskUsername(vo.getMemberUsername()));
+            vo.setContact(DataMaskingUtil.maskMobile(vo.getContact()));
+        }
+        return vo;
     }
 }

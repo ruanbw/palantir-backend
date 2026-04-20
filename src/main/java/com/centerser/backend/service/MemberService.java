@@ -19,6 +19,12 @@ public interface MemberService extends IService<Member> {
     Page<MemberPageVo> pageMember(Long current, Long size, String username, String mobile, Long vipLevel,
             String accountKind);
 
+    /**
+     * 根据 ID 获取会员，并进行代理归属校验。
+     * 如果当前用户是代理类型且会员不属于该代理，返回 null。
+     */
+    Member getAccessibleById(Long id);
+
     Member getByUsername(String username);
 
     void recordLogin(Long memberId, String clientIp);

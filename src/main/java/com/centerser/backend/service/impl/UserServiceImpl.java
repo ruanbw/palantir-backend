@@ -28,11 +28,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * @param nickName 昵称
      * @return 条件构造器
      */
-    private QueryWrapper<User> setupQueryWrapper(String nickName, UserType type) {
+    private QueryWrapper<User> setupQueryWrapper(String username,String nickName, UserType type) {
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
 
         queryWrapper.orderByDesc("create_at");
 
+        queryWrapper.like(StringUtils.isNotBlank(username), "username", username);
         queryWrapper.like(StringUtils.isNotBlank(nickName), "nick_name", nickName);
         if(type !=null){
             queryWrapper.eq( "type", type.getValue());
@@ -111,10 +112,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     @Override
-    public Page<UserPageVo> page(Long current, Long size, String nickName, UserType type) {
+    public Page<UserPageVo> page(Long current, Long size,String username, String nickName, UserType type) {
         Page<User> pageParams = new Page<>(current, size);
 
-        QueryWrapper<User> queryWrapper = setupQueryWrapper(nickName, type);
+        QueryWrapper<User> queryWrapper = setupQueryWrapper(username,nickName, type);
 
         Page<User> userPage = this.page(pageParams, queryWrapper);
 

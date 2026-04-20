@@ -7,6 +7,7 @@ import com.centerser.backend.entity.member_recharge.vo.MemberRechargePageVo;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 会员充值记录（查询）
@@ -23,5 +24,6 @@ public interface MemberRechargeService extends IService<MemberRecharge> {
             LocalDateTime rechargeAtStart,
             LocalDateTime rechargeAtEnd,
             BigDecimal minAmount,
-            BigDecimal maxAmount);
+            BigDecimal maxAmount,
+            List<String> excludedTypes);
 }

@@ -24,7 +24,7 @@ public interface UserService extends IService<User> {
      * @param type 用户类型（可选）
      * @return 用户列表
      */
-    Page<UserPageVo> page(Long current, Long size, String nickName, UserType type);
+    Page<UserPageVo> page(Long current, Long size,String username, String nickName, UserType type);
 
     /**
      * 查询用户信息

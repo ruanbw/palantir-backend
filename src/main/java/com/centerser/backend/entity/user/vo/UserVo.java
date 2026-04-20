@@ -28,6 +28,12 @@ public class UserVo {
     private Long id;
 
     /**
+     * 用户名
+     */
+    @Schema(description = "用户名")
+    private String username;
+
+    /**
      * 真实姓名
      */
     @Schema(description = "真实姓名")

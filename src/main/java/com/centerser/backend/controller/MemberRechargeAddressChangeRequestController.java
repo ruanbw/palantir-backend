@@ -4,6 +4,9 @@ import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.member_recharge_address_change_request.MemberRechargeAddressChangeRequest;
+import com.centerser.backend.entity.user.User;
+import com.centerser.backend.entity.user.UserType;
+import com.centerser.backend.utils.AgentScopeHelper;
 import com.centerser.backend.entity.member_recharge_address_change_request.dto.UpdateMemberRechargeAddressChangeRequestDto;
 import com.centerser.backend.entity.member_recharge_address_change_request.vo.MemberRechargeAddressChangeRequestPageVo;
 import com.centerser.backend.service.MemberRechargeAddressChangeRequestService;
@@ -78,7 +81,7 @@ public class MemberRechargeAddressChangeRequestController {
             @Valid @RequestBody UpdateMemberRechargeAddressChangeRequestDto dto) {
         dto.setId(id);
         MemberRechargeAddressChangeRequest existing = rechargeAddressChangeRequestService.getById(id);
-        if (existing == null) {
+        if (existing == null || !isAgentScopeAllowed(existing)) {
             return ApiResult.error("申请记录不存在");
         }
         boolean ok = rechargeAddressChangeRequestService.updateAdminFields(id, dto);
@@ -86,5 +89,13 @@ public class MemberRechargeAddressChangeRequestController {
             return ApiResult.error("更新失败");
         }
         return ApiResult.success("更新成功");
+    }
+
+    private boolean isAgentScopeAllowed(MemberRechargeAddressChangeRequest entity) {
+        User currentUser = AgentScopeHelper.getCurrentUser();
+        if (currentUser == null || currentUser.getType() != UserType.agent) {
+            return true;
+        }
+        return currentUser.getId().equals(entity.getAgentUserId());
     }
 }

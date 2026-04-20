@@ -14,7 +14,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Sa-Token 配置
- * 
+ *
  * @author rbw
  * @since 2026-01-14
  */
@@ -24,15 +24,15 @@ public class SaTokenConfigure implements WebMvcConfigurer {
     // 创建 Sa-Token 拦截器实例
     private final SaInterceptor saInterceptor = new SaInterceptor(handle -> {
         // 前台会员体系：member（与后台 StpUtil 独立）
-        SaRouter.match("/login-logs/**", r -> StpMemberUtil.STP_MEMBER.checkLogin());
-        SaRouter.match("/member-security/**", r -> StpMemberUtil.STP_MEMBER.checkLogin());
-        SaRouter.match("/member/**", r -> StpMemberUtil.STP_MEMBER.checkLogin());
-        SaRouter.match("/member-recharges/me", r -> StpMemberUtil.STP_MEMBER.checkLogin());
-        SaRouter.match("/withdrawals/me", r -> StpMemberUtil.STP_MEMBER.checkLogin());
+        // 使用 .stop() 匹配后立即终止，防止继续走到后台管理体系
+        SaRouter.match("/login-logs/**").check(r -> StpMemberUtil.STP_MEMBER.checkLogin()).stop();
+        SaRouter.match("/member-security/**").check(r -> StpMemberUtil.STP_MEMBER.checkLogin()).stop();
+        SaRouter.match("/member/**").check(r -> StpMemberUtil.STP_MEMBER.checkLogin()).stop();
+        SaRouter.match("/member-recharges/me").check(r -> StpMemberUtil.STP_MEMBER.checkLogin()).stop();
+        SaRouter.match("/withdrawals/me").check(r -> StpMemberUtil.STP_MEMBER.checkLogin()).stop();
 
         // 默认：后台管理体系
         SaRouter.match("/**")
-                .notMatch("/login-logs/**", "/member-recharges/me", "/withdrawals/me", "/member-security/**", "/member/**")
                 .check(r -> StpUtil.checkLogin());
     });
 

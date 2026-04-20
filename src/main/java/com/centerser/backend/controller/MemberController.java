@@ -17,8 +17,11 @@ import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
 import com.centerser.backend.entity.member.vo.MemberRelationVo;
 import com.centerser.backend.entity.user.User;
+import com.centerser.backend.entity.user.UserType;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.UserService;
+import com.centerser.backend.utils.AgentScopeHelper;
+import com.centerser.backend.utils.DataMaskingUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -79,7 +82,7 @@ public class MemberController {
     @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "根据ID查询会员详情")
     public ApiResult<MemberDetailVo> getById(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
-        Member member = memberService.getById(id);
+        Member member = memberService.getAccessibleById(id);
         if (member == null) {
             return ApiResult.error("会员不存在");
         }
@@ -88,7 +91,7 @@ public class MemberController {
         memberService.fillVipLevelDetail(vo);
         memberService.fillParentMemberInfo(vo);
         memberService.fillTotalProfit(vo);
-        return ApiResult.success(vo);
+        return ApiResult.success(maskIfAgent(vo));
     }
 
     @PostMapping
@@ -104,6 +107,12 @@ public class MemberController {
         }
 
         Member member = MemberConverter.INSTANCE.toMember(dto);
+
+        // 代理用户创建会员时自动归属到自己
+        User currentUser = AgentScopeHelper.getCurrentUser();
+        if (currentUser != null && currentUser.getType() == UserType.agent) {
+            member.setAgentUserId(currentUser.getId());
+        }
 
         // 处理上级会员（邀请人）
         if (StringUtils.isNotBlank(dto.getInviterMemberUsername())) {
@@ -123,7 +132,7 @@ public class MemberController {
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         memberService.fillParentMemberInfo(vo);
-        return ApiResult.success("创建成功", vo);
+        return ApiResult.success("创建成功", maskIfAgent(vo));
     }
 
     @PutMapping("/{id}")
@@ -134,7 +143,7 @@ public class MemberController {
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody UpdateMemberDto dto) {
         dto.setId(id);
-        Member existing = memberService.getById(id);
+        Member existing = memberService.getAccessibleById(id);
         if (existing == null) {
             return ApiResult.error("会员不存在");
         }
@@ -142,12 +151,12 @@ public class MemberController {
         if (!memberService.updateMember(dto)) {
             return ApiResult.error("更新失败，请检查手机号是否冲突");
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
         memberService.fillParentMemberInfo(vo);
-        return ApiResult.success("更新成功", vo);
+        return ApiResult.success("更新成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/recharge-address")
@@ -157,7 +166,7 @@ public class MemberController {
     public ApiResult<MemberDetailVo> setRechargeAddress(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody AdminMemberRechargeAddressDto dto) {
-        Member existing = memberService.getById(id);
+        Member existing = memberService.getAccessibleById(id);
         if (existing == null) {
             return ApiResult.error("会员不存在");
         }
@@ -168,11 +177,11 @@ public class MemberController {
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("设置成功", vo);
+        return ApiResult.success("设置成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/balance-adjust")
@@ -182,15 +191,18 @@ public class MemberController {
     public ApiResult<MemberDetailVo> balanceAdjust(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody MemberBalanceAdjustDto dto) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.adminAdjustBalance(id, dto.getAmount());
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("操作成功", vo);
+        return ApiResult.success("操作成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/gift-balance")
@@ -200,15 +212,18 @@ public class MemberController {
     public ApiResult<MemberDetailVo> giftBalance(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody MemberGiftBalanceDto dto) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.adminGiftBalance(id, dto.getAmount());
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("赠送成功", vo);
+        return ApiResult.success("赠送成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/check-in")
@@ -219,15 +234,18 @@ public class MemberController {
             @Schema(description = "签到日期（可选，yyyy-MM-dd）", example = "2026-04-02")
             @RequestParam(name = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.checkIn(id, date);
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("签到成功", vo);
+        return ApiResult.success("签到成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/login-allowed/toggle")
@@ -236,15 +254,18 @@ public class MemberController {
     @RequireAgentPermission("member:login:toggle")
     public ApiResult<MemberDetailVo> toggleLoginAllowed(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.toggleLoginAllowed(id);
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("操作成功", vo);
+        return ApiResult.success("操作成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/withdraw-forbidden/toggle")
@@ -253,15 +274,18 @@ public class MemberController {
     @RequireAgentPermission("member:withdraw:toggle")
     public ApiResult<MemberDetailVo> toggleWithdrawForbidden(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.toggleWithdrawForbidden(id);
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("操作成功", vo);
+        return ApiResult.success("操作成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/task-forbidden/toggle")
@@ -270,15 +294,18 @@ public class MemberController {
     @RequireAgentPermission("member:task:toggle")
     public ApiResult<MemberDetailVo> toggleTaskForbidden(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.toggleTaskForbidden(id);
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("操作成功", vo);
+        return ApiResult.success("操作成功", maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/chain")
@@ -287,15 +314,18 @@ public class MemberController {
     public ApiResult<MemberDetailVo> updateChain(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @RequestBody MemberChainDto dto) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.adminUpdateChain(id, dto);
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("设置成功", vo);
+        return ApiResult.success("设置成功", maskIfAgent(vo));
     }
 
     @PutMapping("/{id}/combo-count")
@@ -304,15 +334,18 @@ public class MemberController {
     public ApiResult<MemberDetailVo> updateComboCount(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id,
             @Valid @RequestBody MemberComboCountDto dto) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.adminUpdateComboCount(id, dto.getComboCount());
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("更新成功", vo);
+        return ApiResult.success("更新成功", maskIfAgent(vo));
     }
 
     @DeleteMapping("/{id}/chain")
@@ -320,15 +353,18 @@ public class MemberController {
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台取消会员连单")
     public ApiResult<MemberDetailVo> cancelChain(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
+        if (memberService.getAccessibleById(id) == null) {
+            return ApiResult.error("会员不存在");
+        }
         Optional<String> err = memberService.adminCancelChain(id);
         if (err.isPresent()) {
             return ApiResult.error(err.get());
         }
-        Member updated = memberService.getById(id);
+        Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("取消成功", vo);
+        return ApiResult.success("取消成功", maskIfAgent(vo));
     }
 
     @GetMapping("/{id}/relations")
@@ -336,7 +372,7 @@ public class MemberController {
     @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "查询会员上下级关系")
     public ApiResult<List<MemberRelationVo>> getMemberRelations(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
-        Member member = memberService.getById(id);
+        Member member = memberService.getAccessibleById(id);
         if (member == null) {
             return ApiResult.error("会员不存在");
         }
@@ -349,11 +385,19 @@ public class MemberController {
     @OperationLogAnnotation(module = "会员管理", type = "UPDATE", description = "后台重置会员任务进度")
     public ApiResult<Void> resetMemberTaskProgress(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
-        Member member = memberService.getById(id);
+        Member member = memberService.getAccessibleById(id);
         if (member == null) {
             return ApiResult.error("会员不存在");
         }
         memberTaskService.resetTaskProgress(id);
         return ApiResult.success(null);
+    }
+
+    private MemberDetailVo maskIfAgent(MemberDetailVo vo) {
+        if (vo != null && DataMaskingUtil.shouldMask()) {
+            vo.setUsername(DataMaskingUtil.maskUsername(vo.getUsername()));
+            vo.setMobile(DataMaskingUtil.maskMobile(vo.getMobile()));
+        }
+        return vo;
     }
 }

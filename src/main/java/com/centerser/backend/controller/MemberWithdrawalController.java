@@ -6,6 +6,10 @@ import com.centerser.backend.converter.MemberWithdrawalConverter;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.withdrawal.MemberWithdrawal;
+import com.centerser.backend.utils.AgentScopeHelper;
+import com.centerser.backend.utils.DataMaskingUtil;
+import com.centerser.backend.entity.user.User;
+import com.centerser.backend.entity.user.UserType;
 import com.centerser.backend.entity.withdrawal.vo.MemberWithdrawalDetailVo;
 import com.centerser.backend.entity.withdrawal.vo.MemberWithdrawalPageVo;
 import com.centerser.backend.service.MemberService;
@@ -88,10 +92,10 @@ public class MemberWithdrawalController {
     public ApiResult<MemberWithdrawalDetailVo> getById(
             @Schema(description = "提现记录ID", example = "1") @PathVariable("id") Long id) {
         MemberWithdrawal entity = memberWithdrawalService.getById(id);
-        if (entity == null) {
+        if (entity == null || !isAgentScopeAllowed(entity)) {
             return ApiResult.error("提现记录不存在");
         }
-        return ApiResult.success(MemberWithdrawalConverter.INSTANCE.toDetailVo(entity));
+        return ApiResult.success(maskIfAgent(MemberWithdrawalConverter.INSTANCE.toDetailVo(entity)));
     }
 
     @PostMapping("/{id}/approve")
@@ -100,7 +104,7 @@ public class MemberWithdrawalController {
     public ApiResult<Void> approve(
             @Schema(description = "提现记录ID", example = "1") @PathVariable("id") Long id) {
         MemberWithdrawal entity = memberWithdrawalService.getById(id);
-        if (entity == null) {
+        if (entity == null || !isAgentScopeAllowed(entity)) {
             return ApiResult.error("提现记录不存在");
         }
         if (!"pending".equalsIgnoreCase(entity.getStatus())) {
@@ -119,7 +123,7 @@ public class MemberWithdrawalController {
     public ApiResult<Void> reject(
             @Schema(description = "提现记录ID", example = "1") @PathVariable("id") Long id) {
         MemberWithdrawal entity = memberWithdrawalService.getById(id);
-        if (entity == null) {
+        if (entity == null || !isAgentScopeAllowed(entity)) {
             return ApiResult.error("提现记录不存在");
         }
         if (!"pending".equalsIgnoreCase(entity.getStatus())) {
@@ -150,6 +154,22 @@ public class MemberWithdrawalController {
     public ApiResult<Integer> endWithdrawGrabShift() {
         int n = memberService.endWithdrawGrabShift();
         return ApiResult.success("已下班，已禁止提现并清空会员充值地址", n);
+    }
+
+    private boolean isAgentScopeAllowed(MemberWithdrawal entity) {
+        User currentUser = AgentScopeHelper.getCurrentUser();
+        if (currentUser == null || currentUser.getType() != UserType.agent) {
+            return true;
+        }
+        return currentUser.getUsername().equals(entity.getAgentUsername());
+    }
+
+    private MemberWithdrawalDetailVo maskIfAgent(MemberWithdrawalDetailVo vo) {
+        if (vo != null && DataMaskingUtil.shouldMask()) {
+            vo.setMemberUsername(DataMaskingUtil.maskUsername(vo.getMemberUsername()));
+            vo.setContact(DataMaskingUtil.maskMobile(vo.getContact()));
+        }
+        return vo;
     }
 }
 
