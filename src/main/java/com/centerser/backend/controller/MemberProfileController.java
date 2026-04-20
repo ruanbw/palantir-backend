@@ -58,7 +58,7 @@ public class MemberProfileController {
         Long memberId = StpMemberUtil.STP_MEMBER.getLoginIdAsLong();
         Member member = memberService.getById(memberId);
         if (member == null) {
-            return ApiResult.error("Member not found");
+            return ApiResult.error(401,"Member not found");
         }
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(member);
         memberService.fillAgentUsername(vo);
