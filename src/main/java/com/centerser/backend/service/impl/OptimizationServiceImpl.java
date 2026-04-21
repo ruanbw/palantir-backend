@@ -68,9 +68,11 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Service is currently unavailable, please try again later");
         }
 
-        // 2. 验证可用余额 >= 100
+        // 2. 验证可用余额 >= 100（新用户首日不受此限制）
         BigDecimal availableBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        if (availableBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
+        boolean isNewUserFirstDay = member.getCreateAt() != null
+                && member.getCreateAt().toLocalDate().equals(LocalDateTime.now(java.time.ZoneOffset.UTC).toLocalDate());
+        if (!isNewUserFirstDay && availableBalance.compareTo(MIN_OPTIMIZATION_BALANCE) < 0) {
             throw new RuntimeException("Minimum balance for optimization is 100, current balance: " + availableBalance);
         }
 
@@ -257,7 +259,6 @@ public class OptimizationServiceImpl implements OptimizationService {
         Page<OptimizationRecord> page = new Page<>(current, size);
         QueryWrapper<OptimizationRecord> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("member_id", memberId);
-        queryWrapper.eq("record_type", "normal");
         if (status != null && !status.isEmpty()) {
             queryWrapper.eq("status", status);
         }

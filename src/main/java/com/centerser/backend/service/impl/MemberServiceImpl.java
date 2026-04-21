@@ -16,6 +16,7 @@ import com.centerser.backend.entity.member.dto.UpdateMemberDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.entity.member.vo.MemberPageVo;
 import com.centerser.backend.entity.member.vo.MemberRelationVo;
+import com.centerser.backend.entity.product.Product;
 import com.centerser.backend.entity.public_config.PublicConfig;
 import com.centerser.backend.entity.viplevel.VipLevelEnum;
 import com.centerser.backend.entity.viplevel.vo.VipLevelDetailVo;
@@ -31,12 +32,14 @@ import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberTaskService;
 import com.centerser.backend.service.MemberWithdrawalService;
 import com.centerser.backend.service.NetworkAddressService;
+import com.centerser.backend.service.ProductService;
 import com.centerser.backend.service.PublicConfigService;
 import com.centerser.backend.service.UserService;
 import com.centerser.backend.entity.network_address.NetworkAddress;
 import com.centerser.backend.config.satoken.StpMemberUtil;
 import com.centerser.backend.constant.RedisCacheKeys;
 import com.centerser.backend.utils.AgentScopeHelper;
+import com.centerser.backend.utils.DataMaskingUtil;
 import com.centerser.backend.utils.EncryptionUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -93,6 +96,9 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
     @Autowired
     private OptimizationRecordMapper optimizationRecordMapper;
 
+    @Autowired
+    private ProductService productService;
+
     private static final String BACKEND_WITHDRAW_TYPE = "后台扣款";
 
     private static final String MEMBER_WITHDRAW_TYPE = "用户提现";
@@ -116,6 +122,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         queryWrapper.like(StringUtils.isNotBlank(mobile), "mobile", mobile);
         queryWrapper.eq(vipLevel != null, "vip_level", vipLevel);
         queryWrapper.eq(StringUtils.isNotBlank(accountKind), "account_kind", accountKind);
+        Long agentUserIdFilter = AgentScopeHelper.getAgentUserIdFilter();
+        queryWrapper.eq(agentUserIdFilter != null, "agent_user_id", agentUserIdFilter);
         queryWrapper.orderByDesc("create_at");
         Page<Member> result = this.page(page, queryWrapper);
         List<MemberPageVo> records = MemberConverter.INSTANCE.toPageVoList(result.getRecords());
@@ -138,6 +146,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         fillAgentUsernamesForPage(records);
         fillVipLevelDetailsForPage(records);
         fillParentMemberInfoForPage(records);
+
+        // 代理用户数据脱敏
+        if (DataMaskingUtil.shouldMask()) {
+            for (MemberPageVo vo : records) {
+                vo.setUsername(DataMaskingUtil.maskUsername(vo.getUsername()));
+                vo.setMobile(DataMaskingUtil.maskMobile(vo.getMobile()));
+            }
+        }
 
         return new Page<>(records, result.getCurrent(), result.getSize(), result.getTotal());
     }
@@ -865,7 +881,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to update member balance");
         }
 
-        // 连单赠送记录（对会员不可见）
+        // 连单赠送记录
         if (chainBonus.compareTo(BigDecimal.ZERO) > 0) {
             MemberRecharge bonusRecord = new MemberRecharge();
             bonusRecord.setMemberId(memberId);
@@ -886,11 +902,27 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             memberRechargeService.save(bonusRecord);
 
             // 创建优化记录以计入今日利润和总利润
+            // 确定触发的连单目标金额
+            int triggeredTask = (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1;
+            String triggeredTaskStr = String.valueOf(triggeredTask);
+            BigDecimal chainTargetAmount = null;
+            if (triggeredTaskStr.equals(member.getChain1())) chainTargetAmount = member.getChain1Amount();
+            else if (triggeredTaskStr.equals(member.getChain2())) chainTargetAmount = member.getChain2Amount();
+            else if (triggeredTaskStr.equals(member.getChain3())) chainTargetAmount = member.getChain3Amount();
+
+            // 随机选取真实商品
+            List<Product> allProducts = productService.lambdaQuery().list();
+            Product randomProduct = null;
+            if (allProducts != null && !allProducts.isEmpty()) {
+                randomProduct = allProducts.get((int) (Math.random() * allProducts.size()));
+            }
+
             OptimizationRecord profitRecord = new OptimizationRecord();
             profitRecord.setMemberId(memberId);
-            profitRecord.setProductId(0L);
-            profitRecord.setProductName("连单赠送");
-            profitRecord.setProductPrice(delta);
+            profitRecord.setProductId(randomProduct != null ? randomProduct.getId() : 0L);
+            profitRecord.setProductName(randomProduct != null ? randomProduct.getProductName() : "连单赠送");
+            profitRecord.setProductImage(randomProduct != null ? randomProduct.getPreviewImage() : null);
+            profitRecord.setProductPrice(chainTargetAmount != null ? chainTargetAmount.abs() : delta);
             profitRecord.setProfit(chainBonus);
             profitRecord.setCommissionRate(new BigDecimal("10"));
             profitRecord.setRecordType("chain_bonus");
@@ -902,24 +934,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             profitRecord.setCreateAt(now);
             profitRecord.setUpdateAt(now);
             optimizationRecordMapper.insert(profitRecord);
-
-            // 下级佣金：连单赠送利润 × 下级佣金参数，累加到上级的下级佣金和可用余额
-            if (member.getParentMemberId() != null) {
-                PublicConfig config = publicConfigService.get();
-                BigDecimal commissionPercent = config != null ? config.getParentRebatePercent() : null;
-                if (commissionPercent != null && commissionPercent.compareTo(BigDecimal.ZERO) > 0) {
-                    BigDecimal commission = chainBonus.multiply(commissionPercent)
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                    if (commission.compareTo(BigDecimal.ZERO) > 0) {
-                        LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
-                        parentUw.eq(Member::getId, member.getParentMemberId());
-                        parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
-                        parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
-                        parentUw.set(Member::getUpdateAt, now);
-                        this.update(parentUw);
-                    }
-                }
-            }
         }
 
         return Optional.empty();

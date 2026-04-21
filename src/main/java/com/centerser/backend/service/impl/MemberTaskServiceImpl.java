@@ -83,10 +83,13 @@ public class MemberTaskServiceImpl implements MemberTaskService {
         boolean canOptimize = true;
         String cannotReason = null;
 
+        boolean isNewUserFirstDay = member.getCreateAt() != null
+                && member.getCreateAt().toLocalDate().equals(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).toLocalDate());
+
         if (Boolean.TRUE.equals(member.getTaskForbidden())) {
             canOptimize = false;
             cannotReason = "Task is forbidden, please contact customer service";
-        } else if (availableBalance.compareTo(new BigDecimal("100")) < 0) {
+        } else if (!isNewUserFirstDay && availableBalance.compareTo(new BigDecimal("100")) < 0) {
             canOptimize = false;
             cannotReason = "Insufficient balance (minimum 100 required)";
         } else if (totalTasks > 0 && completedTasks >= totalTasks) {
