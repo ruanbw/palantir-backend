@@ -87,7 +87,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         if ("test".equals(member.getAccountKind())) {
             product = getTargetedProduct(member, availableBalance);
         } else {
-            product = getRandomProduct(availableBalance);
+            product = selectWeightedProduct(availableBalance, availableBalance.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP));
         }
         if (product == null) {
             throw new RuntimeException("No products available");
