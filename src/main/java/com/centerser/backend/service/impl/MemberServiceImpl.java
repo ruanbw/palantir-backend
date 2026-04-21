@@ -53,6 +53,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -822,7 +823,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
      */
     private Optional<String> applyBackendRechargeIncrease(Member member, BigDecimal delta, RechargeTypeEnum rechargeType) {
         Long memberId = member.getId();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Australia/Sydney"));
         MemberRecharge recharge = new MemberRecharge();
         recharge.setMemberId(memberId);
         recharge.setMemberUsername(member.getUsername());
@@ -975,7 +976,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return applyBackendRechargeIncrease(member, signedAmount, RechargeTypeEnum.RECHARGE);
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Australia/Sydney"));
         BigDecimal deduct = signedAmount.abs();
         BigDecimal availBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
         if (availBalance.compareTo(deduct) < 0) {

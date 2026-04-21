@@ -63,6 +63,13 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Member not found");
         }
 
+        // 1.1 检查是否已有未提交的优化记录，有则直接返回
+        OptimizationRecord existingRecord = optimizationRecordMapper.getLatestSubmittedByMemberId(memberId);
+        if (existingRecord != null) {
+            log.info("会员[{}]已有未提交的优化记录[{}]，直接返回", memberId, existingRecord.getId());
+            return convertToVo(existingRecord);
+        }
+
         // 2. 验证上班状态
         if (!memberService.isWithdrawGrabShiftOn()) {
             throw new RuntimeException("Service is currently unavailable, please try again later");

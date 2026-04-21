@@ -38,4 +38,10 @@ public interface OptimizationRecordMapper extends BaseMapper<OptimizationRecord>
      */
     @Select("SELECT COALESCE(SUM(profit), 0) FROM t_optimization_record WHERE member_id = #{memberId}")
     BigDecimal sumTotalProfitByMemberId(@Param("memberId") Long memberId);
+
+    /**
+     * 获取会员最新的未提交优化记录
+     */
+    @Select("SELECT * FROM t_optimization_record WHERE member_id = #{memberId} AND status = 'submitted' ORDER BY create_at DESC LIMIT 1")
+    OptimizationRecord getLatestSubmittedByMemberId(@Param("memberId") Long memberId);
 }
