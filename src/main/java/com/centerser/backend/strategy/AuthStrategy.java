@@ -119,6 +119,11 @@ public class AuthStrategy {
             return ApiResult.success(vo);
         }
 
+        // SYSTEM：仅允许系统用户登录，代理用户不可通过此方式登录
+        if (user.getType() != null && UserType.agent.getValue().equals(user.getType().getValue())) {
+            return ApiResult.error("代理账号应选择对应登录类型进行登录");
+        }
+
         // SYSTEM：立即登录并返回 token
         SigninSuccessVo response = issueTokenForUserId(user.getId());
         PwdSigninResultVo vo = new PwdSigninResultVo();
