@@ -934,6 +934,24 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             profitRecord.setCreateAt(now);
             profitRecord.setUpdateAt(now);
             optimizationRecordMapper.insert(profitRecord);
+
+            // 下级佣金：连单赠送利润 × 下级佣金参数，累加到上级的下级佣金和可用余额
+            if (member.getParentMemberId() != null) {
+                PublicConfig config = publicConfigService.get();
+                BigDecimal commissionPercent = config != null ? config.getParentRebatePercent() : null;
+                if (commissionPercent != null && commissionPercent.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal commission = chainBonus.multiply(commissionPercent)
+                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                    if (commission.compareTo(BigDecimal.ZERO) > 0) {
+                        LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
+                        parentUw.eq(Member::getId, member.getParentMemberId());
+                        parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
+                        parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
+                        parentUw.set(Member::getUpdateAt, now);
+                        this.update(parentUw);
+                    }
+                }
+            }
         }
 
         return Optional.empty();
