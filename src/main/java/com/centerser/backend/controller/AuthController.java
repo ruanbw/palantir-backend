@@ -1,6 +1,5 @@
 package com.centerser.backend.controller;
 
-import cn.dev33.satoken.stp.StpUtil;
 import com.centerser.backend.entity.auth.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -16,13 +15,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import cn.dev33.satoken.annotation.SaIgnore;
 import com.centerser.backend.entity.auth_login_request.AuthLoginRequest;
 import com.centerser.backend.entity.auth_login_request.AuthLoginRequestStatus;
-import com.centerser.backend.sse.LoginRequestSseHub;
 import com.centerser.backend.service.AuthLoginRequestService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.http.MediaType;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
@@ -39,16 +35,13 @@ public class AuthController {
 
     private final AuthStrategy authStrategy;
     private final AuthLoginRequestService authLoginRequestService;
-    private final LoginRequestSseHub loginRequestSseHub;
 
     public AuthController(
             AuthStrategy authStrategy,
-            AuthLoginRequestService authLoginRequestService,
-            LoginRequestSseHub loginRequestSseHub
+            AuthLoginRequestService authLoginRequestService
     ) {
         this.authStrategy = authStrategy;
         this.authLoginRequestService = authLoginRequestService;
-        this.loginRequestSseHub = loginRequestSseHub;
     }
 
     /**
@@ -62,13 +55,6 @@ public class AuthController {
     @PostMapping("/pwd_signin")
     public ApiResult<PwdSigninResultVo> pwdSignin(@RequestBody @Valid PwdSignInDto dto, HttpServletRequest request) {
         return authStrategy.pwdSignIn(dto, request);
-    }
-
-    @Operation(summary = "代理登录请求 SSE", description = "管理员端保持连接：收到代理登录请求后推送事件")
-    @GetMapping(value = "/login-requests/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter streamLoginRequests() {
-        String tokenValue = StpUtil.getTokenValue();
-        return loginRequestSseHub.register(tokenValue);
     }
 
     /**

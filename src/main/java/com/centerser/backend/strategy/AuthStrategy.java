@@ -19,8 +19,6 @@ import com.centerser.backend.service.AuthLoginRequestService;
 import com.centerser.backend.service.UserService;
 import com.centerser.backend.utils.EncryptionUtil;
 import com.centerser.backend.utils.IPUtil;
-import com.centerser.backend.sse.LoginRequestSseHub;
-
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.UUID;
@@ -36,16 +34,13 @@ public class AuthStrategy {
 
     private final UserService userService;
     private final AuthLoginRequestService authLoginRequestService;
-    private final LoginRequestSseHub loginRequestSseHub;
 
     public AuthStrategy(
             UserService userService,
-            AuthLoginRequestService authLoginRequestService,
-            LoginRequestSseHub loginRequestSseHub
+            AuthLoginRequestService authLoginRequestService
     ) {
         this.userService = userService;
         this.authLoginRequestService = authLoginRequestService;
-        this.loginRequestSseHub = loginRequestSseHub;
     }
 
     private SigninSuccessVo login(Object userId) {
@@ -110,7 +105,6 @@ public class AuthStrategy {
             req.setIp(IPUtil.getClientIp(request));
             req.setUserAgent(request.getHeader("User-Agent"));
             authLoginRequestService.save(req);
-            loginRequestSseHub.broadcastLoginRequestCreated(req);
 
             PwdSigninResultVo vo = new PwdSigninResultVo();
             vo.setStatus("pending");
