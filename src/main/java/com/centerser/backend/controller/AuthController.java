@@ -20,6 +20,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 /**
@@ -147,6 +149,10 @@ public class AuthController {
             if (st != null) {
                 qw.eq(AuthLoginRequest::getStatus, st);
             }
+            // 查询 pending 时只返回最近1分钟内的请求，避免历史数据重复返回
+            if (st == AuthLoginRequestStatus.pending) {
+                qw.ge(AuthLoginRequest::getCreateAt, LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+            }
         }
         if (loginType != null && !loginType.isBlank()) {
             qw.eq(AuthLoginRequest::getLoginType, loginType.trim());
@@ -155,7 +161,8 @@ public class AuthController {
             qw.like(AuthLoginRequest::getUsername, username.trim());
         }
         qw.orderByDesc(AuthLoginRequest::getId);
-        return ApiResult.success(authLoginRequestService.list(qw));
+        List<AuthLoginRequest> list = authLoginRequestService.list(qw);
+        return ApiResult.success(list);
     }
 
     @Operation(summary = "允许代理登录", description = "系统管理-代理登录审核：允许登录")

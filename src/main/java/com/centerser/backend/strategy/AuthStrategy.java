@@ -21,6 +21,8 @@ import com.centerser.backend.utils.EncryptionUtil;
 import com.centerser.backend.utils.IPUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 /**
@@ -104,6 +106,7 @@ public class AuthStrategy {
             req.setStatus(AuthLoginRequestStatus.pending);
             req.setIp(IPUtil.getClientIp(request));
             req.setUserAgent(request.getHeader("User-Agent"));
+            req.setCreateAt(LocalDateTime.now(ZoneOffset.UTC));
             authLoginRequestService.save(req);
 
             PwdSigninResultVo vo = new PwdSigninResultVo();
