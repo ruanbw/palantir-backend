@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -35,6 +36,7 @@ import java.util.stream.Collectors;
 public class OptimizationServiceImpl implements OptimizationService {
 
     private static final BigDecimal MIN_OPTIMIZATION_BALANCE = new BigDecimal("100");
+    private static final ZoneId ZONE_SYDNEY = ZoneId.of("Australia/Sydney");
 
     @Autowired
     private OptimizationRecordMapper optimizationRecordMapper;
@@ -117,7 +119,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         balanceUw.eq(Member::getId, memberId);
         balanceUw.ge(Member::getAvailableBalance, productPrice);
         balanceUw.setSql("available_balance = available_balance - " + productPrice.toPlainString());
-        balanceUw.set(Member::getUpdateAt, LocalDateTime.now());
+        balanceUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
 
         if (memberMapper.update(null, balanceUw) == 0) {
             throw new RuntimeException("Balance deduction failed, please try again");
@@ -135,9 +137,9 @@ public class OptimizationServiceImpl implements OptimizationService {
         record.setStatus(OptimizationStatusEnum.SUBMITTED.getValue());
         record.setOldBalance(availableBalance);
         record.setNewBalance(availableBalance.subtract(productPrice));
-        record.setSubmitAt(LocalDateTime.now());
-        record.setCreateAt(LocalDateTime.now());
-        record.setUpdateAt(LocalDateTime.now());
+        record.setSubmitAt(LocalDateTime.now(ZONE_SYDNEY));
+        record.setCreateAt(LocalDateTime.now(ZONE_SYDNEY));
+        record.setUpdateAt(LocalDateTime.now(ZONE_SYDNEY));
 
         if (optimizationRecordMapper.insert(record) != 1) {
             throw new RuntimeException("Failed to create optimization record");
@@ -174,7 +176,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         commissionUw.eq(Member::getId, memberId);
         commissionUw.setSql("task_commission = task_commission + " + profit.toPlainString());
         commissionUw.setSql("available_balance = available_balance + " + profit.toPlainString());
-        commissionUw.set(Member::getUpdateAt, LocalDateTime.now());
+        commissionUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
 
         if (memberMapper.update(null, commissionUw) == 0) {
             throw new RuntimeException("Failed to increase task commission and balance");
@@ -198,7 +200,7 @@ public class OptimizationServiceImpl implements OptimizationService {
                     parentUw.eq(Member::getId, member.getParentMemberId());
                     parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
                     parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
-                    parentUw.set(Member::getUpdateAt, LocalDateTime.now());
+                    parentUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
                     memberMapper.update(null, parentUw);
                     log.info("下级佣金：会员[{}]完成优化，上级[{}]获得佣金[{}]，利润[{}]，佣金比例[{}%]",
                             memberId, member.getParentMemberId(), commission, profit, commissionPercent);
@@ -210,7 +212,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
         balanceUw.eq(Member::getId, memberId);
         balanceUw.setSql("available_balance = available_balance + " + productPrice.toPlainString());
-        balanceUw.set(Member::getUpdateAt, LocalDateTime.now());
+        balanceUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
 
         if (memberMapper.update(null, balanceUw) == 0) {
             throw new RuntimeException("Failed to return balance");
@@ -230,7 +232,7 @@ public class OptimizationServiceImpl implements OptimizationService {
             } else {
                 chainUw.set(Member::getAvailableBalance, chainTarget);
             }
-            chainUw.set(Member::getUpdateAt, LocalDateTime.now());
+            chainUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
             if (memberMapper.update(null, chainUw) == 0) {
                 throw new RuntimeException("连单余额调整失败，请重试");
             }
@@ -245,8 +247,8 @@ public class OptimizationServiceImpl implements OptimizationService {
         LambdaUpdateWrapper<OptimizationRecord> recordUw = new LambdaUpdateWrapper<>();
         recordUw.eq(OptimizationRecord::getId, record.getId());
         recordUw.set(OptimizationRecord::getStatus, OptimizationStatusEnum.COMPLETED.getValue());
-        recordUw.set(OptimizationRecord::getCompleteAt, LocalDateTime.now());
-        recordUw.set(OptimizationRecord::getUpdateAt, LocalDateTime.now());
+        recordUw.set(OptimizationRecord::getCompleteAt, LocalDateTime.now(ZONE_SYDNEY));
+        recordUw.set(OptimizationRecord::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
 
         if (optimizationRecordMapper.update(null, recordUw) == 0) {
             throw new RuntimeException("Failed to update optimization record status");
