@@ -29,6 +29,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -36,6 +38,8 @@ import java.util.stream.Collectors;
 public class OptimizationServiceImpl implements OptimizationService {
 
     private static final BigDecimal MIN_OPTIMIZATION_BALANCE = new BigDecimal("100");
+    private static final BigDecimal FORMAL_PRICE_OFFSET = new BigDecimal("100");
+    private static final double USED_PRODUCT_WEIGHT_FACTOR = 0.1;
     private static final ZoneId ZONE_SYDNEY = ZoneId.of("Australia/Sydney");
 
     @Autowired
@@ -91,12 +95,13 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException(taskProgress.getCannotOptimizeReason());
         }
 
-        // 4. 从商品列表中选择商品：测试用户使用智能算法，正式用户随机选择
+        // 4. 从商品列表中选择商品：测试用户使用智能算法，正式用户在目标价格±100区间内随机选择
         Product product;
         if ("test".equals(member.getAccountKind())) {
             product = getTargetedProduct(member, availableBalance);
         } else {
-            product = selectWeightedProduct(availableBalance, availableBalance.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP));
+            BigDecimal targetPrice = availableBalance.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+            product = selectFormalProduct(memberId, availableBalance, targetPrice);
         }
         if (product == null) {
             throw new RuntimeException("No products available");
@@ -352,14 +357,14 @@ public class OptimizationServiceImpl implements OptimizationService {
         BigDecimal targetPrice = targetProfitPerTask.multiply(BigDecimal.valueOf(100))
                 .divide(commissionRate, 2, RoundingMode.HALF_UP);
 
-        return selectWeightedProduct(availableBalance, targetPrice);
+        return selectWeightedProduct(member.getId(), availableBalance, targetPrice, (int) totalTasks);
     }
 
     /**
      * 从价格不超过 availableBalance 的商品中，以加权随机方式选择商品。
-     * 价格越接近 targetPrice 权重越高，但不会每次都选同一个商品。
+     * 价格越接近 targetPrice 权重越高，当前任务周期内已用商品降权处理。
      */
-    private Product selectWeightedProduct(BigDecimal availableBalance, BigDecimal targetPrice) {
+    private Product selectWeightedProduct(Long memberId, BigDecimal availableBalance, BigDecimal targetPrice, int limitTasks) {
         List<Product> products = productService.lambdaQuery().list();
         if (products == null || products.isEmpty()) {
             return null;
@@ -388,12 +393,28 @@ public class OptimizationServiceImpl implements OptimizationService {
         int topK = Math.min(10, affordable.size());
         List<Product> candidates = affordable.subList(0, topK);
 
-        // 反距离加权随机选择
+        // 查询当前任务周期内已用商品ID，用于降权
+        Set<Long> usedProductIds = Set.of();
+        if (memberId != null && limitTasks > 0) {
+            QueryWrapper<OptimizationRecord> qw = new QueryWrapper<>();
+            qw.eq("member_id", memberId);
+            qw.orderByDesc("create_at");
+            qw.last("LIMIT " + limitTasks);
+            usedProductIds = optimizationRecordMapper.selectList(qw).stream()
+                    .map(OptimizationRecord::getProductId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+        }
+
+        // 反距离加权随机选择，已用商品降权
         double[] weights = new double[topK];
         double totalWeight = 0;
         for (int i = 0; i < topK; i++) {
             BigDecimal distance = targetPrice.subtract(candidates.get(i).getPrice()).abs();
             weights[i] = 1.0 / (distance.doubleValue() + 1);
+            if (usedProductIds.contains(candidates.get(i).getId())) {
+                weights[i] *= USED_PRODUCT_WEIGHT_FACTOR;
+            }
             totalWeight += weights[i];
         }
 
@@ -407,6 +428,56 @@ public class OptimizationServiceImpl implements OptimizationService {
         }
 
         return candidates.get(0);
+    }
+
+    /**
+     * 商品选择：在目标价格 ±100 范围内均匀随机选择商品，排除已用过的商品，范围内无商品时回退到加权选择。
+     */
+    private Product selectFormalProduct(Long memberId, BigDecimal availableBalance, BigDecimal targetPrice) {
+        BigDecimal lowerBound = targetPrice.subtract(FORMAL_PRICE_OFFSET).max(BigDecimal.ZERO);
+        BigDecimal upperBound = targetPrice.add(FORMAL_PRICE_OFFSET).min(availableBalance);
+
+        List<Product> products = productService.lambdaQuery().list();
+        if (products == null || products.isEmpty()) {
+            return null;
+        }
+
+        // 查询该会员已用过的商品ID
+        QueryWrapper<OptimizationRecord> qw = new QueryWrapper<>();
+        qw.eq("member_id", memberId);
+        qw.select("DISTINCT product_id");
+        List<Long> usedProductIds = optimizationRecordMapper.selectList(qw).stream()
+                .map(OptimizationRecord::getProductId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+
+        List<Product> inRange = products.stream()
+                .filter(p -> p.getPrice() != null)
+                .filter(p -> p.getPrice().compareTo(lowerBound) >= 0)
+                .filter(p -> p.getPrice().compareTo(upperBound) <= 0)
+                .filter(p -> !usedProductIds.contains(p.getId()))
+                .collect(Collectors.toList());
+
+        // 区间内所有商品都已用过，去掉去重限制重新筛选
+        if (inRange.isEmpty() && !usedProductIds.isEmpty()) {
+            log.info("会员[{}]在价格区间[{}, {}]内的商品已全部使用过，允许重复选择", memberId, lowerBound, upperBound);
+            inRange = products.stream()
+                    .filter(p -> p.getPrice() != null)
+                    .filter(p -> p.getPrice().compareTo(lowerBound) >= 0)
+                    .filter(p -> p.getPrice().compareTo(upperBound) <= 0)
+                    .collect(Collectors.toList());
+        }
+
+        if (inRange.isEmpty()) {
+            log.info("会员[{}]在价格区间[{}, {}]内无可用商品，回退到加权选择", memberId, lowerBound, upperBound);
+            return selectWeightedProduct(memberId, availableBalance, targetPrice, 0);
+        }
+
+        if (inRange.size() == 1) {
+            return inRange.get(0);
+        }
+
+        return inRange.get((int) (Math.random() * inRange.size()));
     }
 
     private Product getLowestPriceProduct(BigDecimal availableBalance) {
