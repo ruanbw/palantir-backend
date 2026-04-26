@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 @Service
 public class OptimizationServiceImpl implements OptimizationService {
 
-    private static final BigDecimal MIN_OPTIMIZATION_BALANCE = new BigDecimal("100");
+    private static final BigDecimal MIN_OPTIMIZATION_BALANCE = new BigDecimal("15");
     private static final BigDecimal FORMAL_PRICE_OFFSET = new BigDecimal("100");
     private static final double USED_PRODUCT_WEIGHT_FACTOR = 0.1;
     private static final ZoneId ZONE_SYDNEY = ZoneId.of("Australia/Sydney");

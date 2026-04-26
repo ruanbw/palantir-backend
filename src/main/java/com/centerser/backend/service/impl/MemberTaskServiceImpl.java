@@ -89,9 +89,9 @@ public class MemberTaskServiceImpl implements MemberTaskService {
         if (Boolean.TRUE.equals(member.getTaskForbidden())) {
             canOptimize = false;
             cannotReason = "Task is forbidden, please contact customer service";
-        } else if (!isNewUserFirstDay && availableBalance.compareTo(new BigDecimal("100")) < 0) {
+        } else if (!isNewUserFirstDay && availableBalance.compareTo(new BigDecimal("15")) < 0) {
             canOptimize = false;
-            cannotReason = "Insufficient balance (minimum 100 required)";
+            cannotReason = "Insufficient balance (minimum 15 required)";
         } else if (totalTasks > 0 && completedTasks >= totalTasks) {
             canOptimize = false;
             cannotReason = "Task progress 100%, please contact customer service to reset";
