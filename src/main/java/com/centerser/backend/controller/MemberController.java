@@ -237,15 +237,16 @@ public class MemberController {
         if (memberService.getAccessibleById(id) == null) {
             return ApiResult.error("会员不存在");
         }
-        Optional<String> err = memberService.checkIn(id, date);
-        if (err.isPresent()) {
-            return ApiResult.error(err.get());
+        Optional<String> result = memberService.checkIn(id, date);
+        if (result.isPresent() && !"CANCELLED".equals(result.get())) {
+            return ApiResult.error(result.get());
         }
+        String msg = "CANCELLED".equals(result.orElse(null)) ? "取消签到成功" : "签到成功";
         Member updated = memberService.getAccessibleById(id);
         MemberDetailVo vo = MemberConverter.INSTANCE.toDetailVo(updated);
         memberService.fillAgentUsername(vo);
         memberService.fillVipLevelDetail(vo);
-        return ApiResult.success("签到成功", maskIfAgent(vo));
+        return ApiResult.success(msg, maskIfAgent(vo));
     }
 
     @PostMapping("/{id}/login-allowed/toggle")

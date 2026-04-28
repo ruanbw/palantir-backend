@@ -7,6 +7,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 会员分页VO
@@ -70,6 +71,9 @@ public class MemberPageVo {
 
     @Schema(description = "最近签到时间")
     private LocalDateTime checkInAt;
+
+    @Schema(description = "最近5个签到时间")
+    private List<LocalDateTime> recentCheckInTimes;
 
     @Schema(description = "创建时间")
     private LocalDateTime createAt;

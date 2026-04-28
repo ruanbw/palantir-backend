@@ -54,12 +54,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -147,6 +142,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         fillAgentUsernamesForPage(records);
         fillVipLevelDetailsForPage(records);
         fillParentMemberInfoForPage(records);
+        fillRecentCheckInTimesForPage(records);
 
         // 代理用户数据脱敏
         if (DataMaskingUtil.shouldMask()) {
@@ -221,13 +217,26 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Check-in date cannot be later than today");
         }
 
-        // 以日志表作为“是否已签到”的权威来源（并发下由唯一索引兜底）
-        boolean already = memberCheckInLogService.query()
+        MemberCheckInLog existingLog = memberCheckInLogService.query()
                 .eq("member_id", memberId)
                 .eq("check_in_date", targetDate)
-                .one() != null;
-        if (already) {
-            return Optional.of("Already checked in for this date");
+                .one();
+
+        if (existingLog != null) {
+            memberCheckInLogService.removeById(existingLog.getId());
+
+            MemberCheckInLog latestLog = memberCheckInLogService.query()
+                    .eq("member_id", memberId)
+                    .orderByDesc("check_in_at")
+                    .last("limit 1")
+                    .one();
+
+            LambdaUpdateWrapper<Member> checkInUw = new LambdaUpdateWrapper<>();
+            checkInUw.eq(Member::getId, memberId);
+            checkInUw.set(Member::getCheckInAt, latestLog != null ? latestLog.getCheckInAt() : null);
+            checkInUw.set(Member::getUpdateAt, LocalDateTime.now());
+            this.update(checkInUw);
+            return Optional.of("CANCELLED");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -247,7 +256,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
                 return Optional.of("Check-in failed");
             }
         } catch (DuplicateKeyException ignore) {
-            // 唯一索引(member_id, check_in_date) 并发兜底
             return Optional.of("Already checked in for this date");
         }
 
@@ -1144,6 +1152,28 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             if (parent != null) {
                 vo.setParentMemberUsername(parent.getUsername());
             }
+        }
+    }
+
+    /**
+     * 为分页列表填充最近5个签到时间
+     */
+    private void fillRecentCheckInTimesForPage(List<MemberPageVo> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        List<Long> memberIds = records.stream().map(MemberPageVo::getId).collect(Collectors.toList());
+        List<MemberCheckInLog> logs = memberCheckInLogService.query()
+                .in("member_id", memberIds)
+                .orderByDesc("check_in_at")
+                .list();
+        Map<Long, List<LocalDateTime>> checkInMap = new HashMap<>();
+        for (MemberCheckInLog log : logs) {
+            checkInMap.computeIfAbsent(log.getMemberId(), k -> new ArrayList<>()).add(log.getCheckInAt());
+        }
+        for (MemberPageVo vo : records) {
+            List<LocalDateTime> times = checkInMap.getOrDefault(vo.getId(), new ArrayList<>());
+            vo.setRecentCheckInTimes(times.stream().limit(5).collect(Collectors.toList()));
         }
     }
 
