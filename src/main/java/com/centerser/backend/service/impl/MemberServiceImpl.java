@@ -2,6 +2,7 @@ package com.centerser.backend.service.impl;
 
 import com.centerser.backend.mapper.LoginLogMapper;
 import com.centerser.backend.entity.optimization.OptimizationRecord;
+import com.centerser.backend.entity.optimization.OptimizationStatusEnum;
 import com.centerser.backend.mapper.OptimizationRecordMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -857,31 +858,21 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         boolean isNegativeChain = currentAvail.compareTo(BigDecimal.ZERO) < 0
                 && chainFrozen.compareTo(BigDecimal.ZERO) > 0;
 
-        // 连单赠送10%：仅后台充值且连单已触发（余额为负）时生效
-        BigDecimal chainBonus = BigDecimal.ZERO;
-        if (RechargeTypeEnum.RECHARGE.equals(rechargeType) && isNegativeChain) {
-            chainBonus = delta.multiply(new BigDecimal("0.10"));
-        }
-
         LambdaUpdateWrapper<Member> rechargeUw = new LambdaUpdateWrapper<>();
         rechargeUw.eq(Member::getId, memberId);
-        String bonusSql = chainBonus.compareTo(BigDecimal.ZERO) > 0 ? " + " + chainBonus.toPlainString() : "";
+        boolean shouldUnfreeze = isNegativeChain && currentAvail.add(delta).compareTo(BigDecimal.ZERO) >= 0;
         if (isNegativeChain) {
-            boolean shouldUnfreeze = currentAvail.add(delta).compareTo(BigDecimal.ZERO) >= 0;
             if (shouldUnfreeze) {
-                rechargeUw.setSql("available_balance = available_balance + chain_frozen_amount + " + delta.multiply(BigDecimal.valueOf(2)).toPlainString() + bonusSql);
+                rechargeUw.setSql("available_balance = available_balance + chain_frozen_amount + " + delta.multiply(BigDecimal.valueOf(2)).toPlainString());
                 rechargeUw.setSql("frozen_amount = frozen_amount - chain_frozen_amount");
                 rechargeUw.set(Member::getChainFrozenAmount, BigDecimal.ZERO);
             } else {
-                rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString() + bonusSql);
+                rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
                 rechargeUw.setSql("frozen_amount = frozen_amount + " + delta.toPlainString());
                 rechargeUw.setSql("chain_frozen_amount = chain_frozen_amount + " + delta.toPlainString());
             }
         } else {
-            rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString() + bonusSql);
-        }
-        if (chainBonus.compareTo(BigDecimal.ZERO) > 0) {
-            rechargeUw.setSql("task_commission = task_commission + " + chainBonus.toPlainString());
+            rechargeUw.setSql("available_balance = available_balance + " + delta.toPlainString());
         }
         rechargeUw.setSql("deposit_amount = deposit_amount + " + delta.toPlainString());
         rechargeUw.setSql("number_deposits = number_deposits + 1");
@@ -890,42 +881,50 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             return Optional.of("Failed to update member balance");
         }
 
-        // 连单赠送记录
-        if (chainBonus.compareTo(BigDecimal.ZERO) > 0) {
-            MemberRecharge bonusRecord = new MemberRecharge();
-            bonusRecord.setMemberId(memberId);
-            bonusRecord.setMemberUsername(member.getUsername());
-            bonusRecord.setContact(member.getMobile());
-            bonusRecord.setAmount(chainBonus);
-            bonusRecord.setCurrency(LEDGER_CURRENCY);
-            bonusRecord.setRechargeType(RechargeTypeEnum.CHAIN_BONUS.getValue());
-            bonusRecord.setRechargeAt(now);
-            bonusRecord.setCreateAt(now);
-            bonusRecord.setUpdateAt(now);
-            if (member.getAgentUserId() != null) {
-                User agent = userService.findUser(member.getAgentUserId());
-                if (agent != null) {
-                    bonusRecord.setAgentUsername(agent.getUsername());
-                }
-            }
-            memberRechargeService.save(bonusRecord);
+        // 充值解冻后自动完成连单优化记录：将未提交记录改为已完成，累加利润到任务佣金和可用余额
+        if (shouldUnfreeze) {
+            OptimizationRecord pendingRecord = optimizationRecordMapper.getLatestSubmittedByMemberId(memberId);
+            if (pendingRecord != null && "chain_precreated".equals(pendingRecord.getRecordType())) {
+                BigDecimal recordProfit = pendingRecord.getProfit();
+                if (recordProfit != null && recordProfit.compareTo(BigDecimal.ZERO) > 0) {
+                    LambdaUpdateWrapper<Member> profitUw = new LambdaUpdateWrapper<>();
+                    profitUw.eq(Member::getId, memberId);
+                    profitUw.setSql("task_commission = task_commission + " + recordProfit.toPlainString());
+                    profitUw.setSql("available_balance = available_balance + " + recordProfit.toPlainString());
+                    profitUw.set(Member::getUpdateAt, now);
+                    this.update(profitUw);
 
-            // 下级佣金：连单赠送利润 × 下级佣金参数，累加到上级的下级佣金和可用余额
-            if (member.getParentMemberId() != null) {
-                PublicConfig config = publicConfigService.get();
-                BigDecimal commissionPercent = config != null ? config.getParentRebatePercent() : null;
-                if (commissionPercent != null && commissionPercent.compareTo(BigDecimal.ZERO) > 0) {
-                    BigDecimal commission = chainBonus.multiply(commissionPercent)
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                    if (commission.compareTo(BigDecimal.ZERO) > 0) {
-                        LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
-                        parentUw.eq(Member::getId, member.getParentMemberId());
-                        parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
-                        parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
-                        parentUw.set(Member::getUpdateAt, now);
-                        this.update(parentUw);
+                    // 上级下级佣金
+                    if (member.getParentMemberId() != null) {
+                        PublicConfig config = publicConfigService.get();
+                        BigDecimal commissionPercent = config != null ? config.getParentRebatePercent() : null;
+                        if (commissionPercent != null && commissionPercent.compareTo(BigDecimal.ZERO) > 0) {
+                            BigDecimal commission = recordProfit.multiply(commissionPercent)
+                                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                            if (commission.compareTo(BigDecimal.ZERO) > 0) {
+                                LambdaUpdateWrapper<Member> parentUw = new LambdaUpdateWrapper<>();
+                                parentUw.eq(Member::getId, member.getParentMemberId());
+                                parentUw.setSql("downline_commission = downline_commission + " + commission.toPlainString());
+                                parentUw.setSql("available_balance = available_balance + " + commission.toPlainString());
+                                parentUw.set(Member::getUpdateAt, now);
+                                this.update(parentUw);
+                            }
+                        }
                     }
                 }
+
+                // 将优化记录状态改为已完成
+                LambdaUpdateWrapper<OptimizationRecord> recordUw = new LambdaUpdateWrapper<>();
+                recordUw.eq(OptimizationRecord::getId, pendingRecord.getId());
+                recordUw.set(OptimizationRecord::getStatus, OptimizationStatusEnum.COMPLETED.getValue());
+                recordUw.set(OptimizationRecord::getCompleteAt, now);
+                recordUw.set(OptimizationRecord::getUpdateAt, now);
+                optimizationRecordMapper.update(null, recordUw);
+
+                // 任务进度+1
+                memberTaskService.updateTaskProgress(memberId, 1);
+
+                log.info("充值解冻自动完成连单优化记录：会员[{}]，记录ID[{}]，利润[{}]", memberId, pendingRecord.getId(), recordProfit);
             }
         }
 

@@ -24,7 +24,7 @@ public interface OptimizationRecordMapper extends BaseMapper<OptimizationRecord>
     /**
      * 统计会员指定时间范围内的累计利润
      */
-    @Select("SELECT COALESCE(SUM(profit), 0) FROM t_optimization_record WHERE member_id = #{memberId} AND create_at >= #{startTime} AND create_at < #{endTime}")
+    @Select("SELECT COALESCE(SUM(profit), 0) FROM t_optimization_record WHERE member_id = #{memberId} AND status = 'completed' AND create_at >= #{startTime} AND create_at < #{endTime}")
     BigDecimal sumProfitByMemberIdAndTimeRange(@Param("memberId") Long memberId, @Param("startTime") LocalDateTime startTime, @Param("endTime") LocalDateTime endTime);
 
     /**
@@ -36,7 +36,7 @@ public interface OptimizationRecordMapper extends BaseMapper<OptimizationRecord>
     /**
      * 统计会员累计利润
      */
-    @Select("SELECT COALESCE(SUM(profit), 0) FROM t_optimization_record WHERE member_id = #{memberId}")
+    @Select("SELECT COALESCE(SUM(profit), 0) FROM t_optimization_record WHERE member_id = #{memberId} AND status = 'completed'")
     BigDecimal sumTotalProfitByMemberId(@Param("memberId") Long memberId);
 
     /**

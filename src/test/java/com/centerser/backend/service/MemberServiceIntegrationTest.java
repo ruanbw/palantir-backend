@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = CenterserApplication.class)
 @ActiveProfiles("local")
-// @Transactional
+ @Transactional
 class MemberServiceIntegrationTest {
 
     @Autowired
