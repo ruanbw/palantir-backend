@@ -617,7 +617,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         if (isNegativeChain) {
             commissionRate = new BigDecimal("10");
             profit = productPrice.multiply(commissionRate)
-                    .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         } else {
             commissionRate = getCommissionRate(member.getVipLevel());
             profit = calculateProfit(member.getVipLevel(), productPrice);
@@ -694,7 +694,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         BigDecimal commissionRate = getCommissionRate(vipLevelId);
         return productPrice
                 .multiply(commissionRate)
-                .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
     /**

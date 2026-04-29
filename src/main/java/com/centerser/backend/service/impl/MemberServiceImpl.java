@@ -1022,7 +1022,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (vo == null || vo.getId() == null) {
             return;
         }
-        vo.setTotalProfit(optimizationRecordMapper.sumTotalProfitByMemberId(vo.getId()));
+        BigDecimal totalProfit = optimizationRecordMapper.sumTotalProfitByMemberId(vo.getId());
+        vo.setTotalProfit(totalProfit != null ? totalProfit.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO);
     }
 
     @Override

@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
@@ -71,7 +72,7 @@ public class MemberProfileController {
         LocalDateTime todayStart = LocalDateTime.now(ZoneId.of("Australia/Sydney")).withHour(0).withMinute(0).withSecond(0).withNano(0);
         LocalDateTime todayEnd = todayStart.plusDays(1);
         BigDecimal todayProfit = optimizationRecordMapper.sumProfitByMemberIdAndTimeRange(memberId, todayStart, todayEnd);
-        vo.setTodayProfit(todayProfit != null ? todayProfit : BigDecimal.ZERO);
+        vo.setTodayProfit(todayProfit != null ? todayProfit.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO);
 
         long pendingCount = memberWithdrawConfigRequestService.countPendingByMember(memberId);
         vo.setPendingWithdrawConfigRequestCount(pendingCount);
