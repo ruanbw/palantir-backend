@@ -10,7 +10,8 @@ public enum RechargeTypeEnum {
 
     RECHARGE("recharge", "充值"),
     REWARD("reward", "奖励"),
-    REGISTER_REWARD("register_reward", "奖励");
+    REGISTER_REWARD("register_reward", "奖励"),
+    CHAIN_BONUS("chain_bonus", "连单赠送");
 
     private final String value;
     private final String desc;

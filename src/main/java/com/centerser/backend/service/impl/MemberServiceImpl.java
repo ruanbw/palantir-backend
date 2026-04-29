@@ -898,7 +898,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             bonusRecord.setContact(member.getMobile());
             bonusRecord.setAmount(chainBonus);
             bonusRecord.setCurrency(LEDGER_CURRENCY);
-            bonusRecord.setRechargeType(RechargeTypeEnum.REWARD.getValue());
+            bonusRecord.setRechargeType(RechargeTypeEnum.CHAIN_BONUS.getValue());
             bonusRecord.setRechargeAt(now);
             bonusRecord.setCreateAt(now);
             bonusRecord.setUpdateAt(now);

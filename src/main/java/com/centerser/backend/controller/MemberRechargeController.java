@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 充值记录查询（只读）
@@ -77,7 +78,7 @@ public class MemberRechargeController {
             @Schema(description = "最大金额") @RequestParam(name = "maxAmount", required = false) BigDecimal maxAmount) {
         Long memberId = StpMemberUtil.STP_MEMBER.getLoginIdAsLong();
         Page<MemberRechargePageVo> pageVo = memberRechargeService.pageRecharge(current, size, memberId, null, null,
-                rechargeType, rechargeAtStart, rechargeAtEnd, minAmount, maxAmount, null);
+                rechargeType, rechargeAtStart, rechargeAtEnd, minAmount, maxAmount, List.of("chain_bonus"));
         return ApiResult.success(pageVo);
     }
 
