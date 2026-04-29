@@ -43,10 +43,6 @@ mybatis-plus:
     db-config:
       id-type: auto
       table-prefix: t_
-  configuration:
-    # SQL 日志
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
-
 ############## sa-token ##############
 sa-token:
   is-concurrent: false
