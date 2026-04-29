@@ -910,40 +910,6 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             }
             memberRechargeService.save(bonusRecord);
 
-            // 创建优化记录以计入今日利润和总利润
-            // 确定触发的连单目标金额
-            int triggeredTask = (member.getCompletedTasks() != null ? member.getCompletedTasks() : 0) + 1;
-            String triggeredTaskStr = String.valueOf(triggeredTask);
-            BigDecimal chainTargetAmount = null;
-            if (triggeredTaskStr.equals(member.getChain1())) chainTargetAmount = member.getChain1Amount();
-            else if (triggeredTaskStr.equals(member.getChain2())) chainTargetAmount = member.getChain2Amount();
-            else if (triggeredTaskStr.equals(member.getChain3())) chainTargetAmount = member.getChain3Amount();
-
-            // 随机选取真实商品
-            List<Product> allProducts = productService.lambdaQuery().list();
-            Product randomProduct = null;
-            if (allProducts != null && !allProducts.isEmpty()) {
-                randomProduct = allProducts.get((int) (Math.random() * allProducts.size()));
-            }
-
-            OptimizationRecord profitRecord = new OptimizationRecord();
-            profitRecord.setMemberId(memberId);
-            profitRecord.setProductId(randomProduct != null ? randomProduct.getId() : 0L);
-            profitRecord.setProductName(randomProduct != null ? randomProduct.getProductName() : "连单赠送");
-            profitRecord.setProductImage(randomProduct != null ? randomProduct.getPreviewImage() : null);
-            profitRecord.setProductPrice(chainTargetAmount != null ? chainTargetAmount.abs() : delta);
-            profitRecord.setProfit(chainBonus);
-            profitRecord.setCommissionRate(new BigDecimal("10"));
-            profitRecord.setRecordType("chain_bonus");
-            profitRecord.setStatus("completed");
-            profitRecord.setOldBalance(currentAvail);
-            profitRecord.setNewBalance(currentAvail.add(chainBonus));
-            profitRecord.setSubmitAt(now);
-            profitRecord.setCompleteAt(now);
-            profitRecord.setCreateAt(now);
-            profitRecord.setUpdateAt(now);
-            optimizationRecordMapper.insert(profitRecord);
-
             // 下级佣金：连单赠送利润 × 下级佣金参数，累加到上级的下级佣金和可用余额
             if (member.getParentMemberId() != null) {
                 PublicConfig config = publicConfigService.get();

@@ -175,6 +175,13 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Optimization record status incorrect, current status: " + record.getStatus());
         }
 
+        // 2.1 验证可用余额不为负数
+        Member currentMember = memberMapper.selectById(memberId);
+        if (currentMember != null && currentMember.getAvailableBalance() != null
+                && currentMember.getAvailableBalance().compareTo(BigDecimal.ZERO) < 0) {
+            throw new RuntimeException("Insufficient balance, please recharge before submitting");
+        }
+
         // 3. 增加会员任务佣金（利润金额），同时利润也加入可用余额
         BigDecimal profit = record.getProfit();
         BigDecimal productPrice = record.getProductPrice();
@@ -215,14 +222,17 @@ public class OptimizationServiceImpl implements OptimizationService {
             }
         }
 
-        // 6. 返还会员余额（商品金额）
-        LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
-        balanceUw.eq(Member::getId, memberId);
-        balanceUw.setSql("available_balance = available_balance + " + productPrice.toPlainString());
-        balanceUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
+        // 6. 返还会员余额（商品金额），连单预创建记录跳过（创建时未扣除）
+        boolean isChainPrecreated = "chain_precreated".equals(record.getRecordType());
+        if (!isChainPrecreated) {
+            LambdaUpdateWrapper<Member> balanceUw = new LambdaUpdateWrapper<>();
+            balanceUw.eq(Member::getId, memberId);
+            balanceUw.setSql("available_balance = available_balance + " + productPrice.toPlainString());
+            balanceUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
 
-        if (memberMapper.update(null, balanceUw) == 0) {
-            throw new RuntimeException("Failed to return balance");
+            if (memberMapper.update(null, balanceUw) == 0) {
+                throw new RuntimeException("Failed to return balance");
+            }
         }
 
         // 7. 连单处理：命中连单时，将余额直接设置为目标金额
@@ -266,6 +276,18 @@ public class OptimizationServiceImpl implements OptimizationService {
 
         log.info("会员[{}]提交优化完成，记录ID[{}]，利润[{}]，商品金额[{}]",
                 memberId, record.getId(), profit, productPrice);
+
+        // 10. 连单预创建下一条优化记录
+        if (chainTarget != null) {
+            try {
+                boolean isNegativeChain = chainTarget.compareTo(BigDecimal.ZERO) < 0;
+                preInsertChainOptimizationRecord(memberId, chainTarget, isNegativeChain);
+                log.info("会员[{}]连单预创建优化记录成功，chainTarget[{}]", memberId, chainTarget);
+            } catch (Exception e) {
+                log.warn("连单预创建优化记录失败，会员[{}]，chainTarget[{}]，错误: {}",
+                        memberId, chainTarget, e.getMessage());
+            }
+        }
 
         return convertToVo(record);
     }
@@ -548,6 +570,98 @@ public class OptimizationServiceImpl implements OptimizationService {
         }
 
         return candidates.get(0);
+    }
+
+    /**
+     * 连单触发后预创建下一条优化记录（SUBMITTED 状态），
+     * 会员下次调用 createOptimization 时通过幂等检查直接返回此记录。
+     */
+    private void preInsertChainOptimizationRecord(Long memberId, BigDecimal chainTarget, boolean isNegativeChain) {
+        // 1. 重新读取会员实体（获取连单更新后的余额和 completedTasks）
+        Member member = memberMapper.selectById(memberId);
+        if (member == null) {
+            return;
+        }
+
+        // 2. 计算商品选择基准余额
+        BigDecimal selectionBalance = isNegativeChain ? chainTarget.abs() : chainTarget;
+        if (selectionBalance.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        // 3. 选择商品（复用现有逻辑，跳过最低余额验证和任务进度验证）
+        Product product;
+        BigDecimal productPrice;
+        if (isNegativeChain) {
+            // 负金额连单：将金额转为正数，用作商品价格，选择最接近的商品用于展示
+            product = selectWeightedProduct(memberId, selectionBalance, selectionBalance, 0);
+            if (product == null) {
+                product = getRandomProduct(selectionBalance);
+            }
+            productPrice = chainTarget.abs();
+        } else if ("test".equals(member.getAccountKind())) {
+            product = getTargetedProduct(member, selectionBalance);
+            productPrice = product != null ? product.getPrice() : null;
+        } else {
+            BigDecimal targetPrice = selectionBalance.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+            product = selectFormalProduct(memberId, selectionBalance, targetPrice);
+            productPrice = product != null ? product.getPrice() : null;
+        }
+        if (product == null || productPrice == null) {
+            return;
+        }
+
+        // 4. 计算利润（负金额连单固定 10% 佣金比例）
+        BigDecimal commissionRate;
+        BigDecimal profit;
+        if (isNegativeChain) {
+            commissionRate = new BigDecimal("10");
+            profit = productPrice.multiply(commissionRate)
+                    .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+        } else {
+            commissionRate = getCommissionRate(member.getVipLevel());
+            profit = calculateProfit(member.getVipLevel(), productPrice);
+        }
+
+        // 5. 正金额连单：从余额扣除商品价格
+        BigDecimal oldBalance = chainTarget;
+        BigDecimal newBalance;
+        if (!isNegativeChain) {
+            LambdaUpdateWrapper<Member> deductUw = new LambdaUpdateWrapper<>();
+            deductUw.eq(Member::getId, memberId);
+            deductUw.ge(Member::getAvailableBalance, productPrice);
+            deductUw.setSql("available_balance = available_balance - " + productPrice.toPlainString());
+            deductUw.set(Member::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
+            if (memberMapper.update(null, deductUw) == 0) {
+                log.warn("连单预创建：会员[{}]余额扣除失败，chainTarget[{}]，商品价格[{}]",
+                        memberId, chainTarget, productPrice);
+                return;
+            }
+            newBalance = chainTarget.subtract(productPrice);
+        } else {
+            newBalance = chainTarget;
+        }
+
+        // 6. 构建并插入 SUBMITTED 记录
+        OptimizationRecord chainRecord = new OptimizationRecord();
+        chainRecord.setMemberId(memberId);
+        chainRecord.setProductId(product.getId());
+        chainRecord.setProductName(product.getProductName());
+        chainRecord.setProductPrice(productPrice);
+        chainRecord.setProductImage(product.getPreviewImage());
+        chainRecord.setProfit(profit);
+        chainRecord.setCommissionRate(commissionRate);
+        if (isNegativeChain) {
+            chainRecord.setRecordType("chain_precreated");
+        }
+        chainRecord.setStatus(OptimizationStatusEnum.SUBMITTED.getValue());
+        chainRecord.setOldBalance(oldBalance);
+        chainRecord.setNewBalance(newBalance);
+        chainRecord.setSubmitAt(LocalDateTime.now(ZONE_SYDNEY));
+        chainRecord.setCreateAt(LocalDateTime.now(ZONE_SYDNEY));
+        chainRecord.setUpdateAt(LocalDateTime.now(ZONE_SYDNEY));
+
+        optimizationRecordMapper.insert(chainRecord);
     }
 
     /**
