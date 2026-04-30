@@ -175,7 +175,20 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Optimization record status incorrect, current status: " + record.getStatus());
         }
 
-        // 2.1 验证可用余额不为负数
+        // 2.1 CAS 锁定记录状态为 COMPLETED，防止并发重复提交
+        LambdaUpdateWrapper<OptimizationRecord> lockUw = new LambdaUpdateWrapper<>();
+        lockUw.eq(OptimizationRecord::getId, record.getId());
+        lockUw.eq(OptimizationRecord::getStatus, OptimizationStatusEnum.SUBMITTED.getValue());
+        lockUw.set(OptimizationRecord::getStatus, OptimizationStatusEnum.COMPLETED.getValue());
+        lockUw.set(OptimizationRecord::getCompleteAt, LocalDateTime.now(ZONE_SYDNEY));
+        lockUw.set(OptimizationRecord::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
+
+        if (optimizationRecordMapper.update(null, lockUw) == 0) {
+            log.warn("会员[{}]优化记录[{}]并发重复提交被拦截", memberId, dto.getOptimizationId());
+            throw new RuntimeException("该优化记录正在处理中，请勿重复提交");
+        }
+
+        // 2.2 验证可用余额不为负数
         Member currentMember = memberMapper.selectById(memberId);
         if (currentMember != null && currentMember.getAvailableBalance() != null
                 && currentMember.getAvailableBalance().compareTo(BigDecimal.ZERO) < 0) {
@@ -260,18 +273,7 @@ public class OptimizationServiceImpl implements OptimizationService {
         // 8. 更新任务进度（completedTasks++）
         memberTaskService.updateTaskProgress(memberId, 1);
 
-        // 9. 更新优化记录状态为 COMPLETED
-        LambdaUpdateWrapper<OptimizationRecord> recordUw = new LambdaUpdateWrapper<>();
-        recordUw.eq(OptimizationRecord::getId, record.getId());
-        recordUw.set(OptimizationRecord::getStatus, OptimizationStatusEnum.COMPLETED.getValue());
-        recordUw.set(OptimizationRecord::getCompleteAt, LocalDateTime.now(ZONE_SYDNEY));
-        recordUw.set(OptimizationRecord::getUpdateAt, LocalDateTime.now(ZONE_SYDNEY));
-
-        if (optimizationRecordMapper.update(null, recordUw) == 0) {
-            throw new RuntimeException("Failed to update optimization record status");
-        }
-
-        // 刷新记录
+        // 9. 状态已在步骤 2.1 通过 CAS 更新，此处仅刷新记录
         record = optimizationRecordMapper.selectById(record.getId());
 
         log.info("会员[{}]提交优化完成，记录ID[{}]，利润[{}]，商品金额[{}]",

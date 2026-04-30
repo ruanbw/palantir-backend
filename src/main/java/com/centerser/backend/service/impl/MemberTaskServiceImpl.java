@@ -182,15 +182,18 @@ public class MemberTaskServiceImpl implements MemberTaskService {
             // 会员需通过重置API手动重置后才能继续优化
         }
 
-        // 更新会员任务进度
+        // 更新会员任务进度（使用数据库原子递增，防止并发多加）
         LambdaUpdateWrapper<Member> uw = new LambdaUpdateWrapper<>();
         uw.eq(Member::getId, memberId);
-        uw.set(Member::getCompletedTasks, newCompleted);
-        uw.set(Member::getCompletedTaskGroups, newTaskGroups);
+        uw.eq(Member::getCompletedTasks, currentCompleted);
+        uw.setSql("completed_tasks = completed_tasks + " + taskCount);
+        if (newTaskGroups > currentTaskGroups) {
+            uw.setSql("completed_task_groups = completed_task_groups + 1");
+        }
         uw.set(Member::getUpdateAt, LocalDateTime.now());
 
         if (memberMapper.update(null, uw) == 0) {
-            throw new RuntimeException("Failed to update task progress");
+            throw new RuntimeException("Failed to update task progress (concurrent conflict)");
         }
 
         log.info("会员[{}]任务进度更新：completedTasks={}, completedTaskGroups={}",
