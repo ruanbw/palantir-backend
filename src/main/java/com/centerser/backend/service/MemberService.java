@@ -17,7 +17,7 @@ import java.util.Optional;
 public interface MemberService extends IService<Member> {
 
     Page<MemberPageVo> pageMember(Long current, Long size, String username, String mobile, Long vipLevel,
-            String accountKind);
+            String accountKind, String ip);
 
     /**
      * 根据 ID 获取会员，并进行代理归属校验。

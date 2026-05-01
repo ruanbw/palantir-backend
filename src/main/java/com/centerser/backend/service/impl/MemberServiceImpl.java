@@ -112,13 +112,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Override
     public Page<MemberPageVo> pageMember(Long current, Long size, String username, String mobile, Long vipLevel,
-            String accountKind) {
+            String accountKind, String ip) {
         Page<Member> page = new Page<>(current, size);
         QueryWrapper<Member> queryWrapper = new QueryWrapper<>();
         queryWrapper.like(StringUtils.isNotBlank(username), "username", username);
         queryWrapper.like(StringUtils.isNotBlank(mobile), "mobile", mobile);
         queryWrapper.eq(vipLevel != null, "vip_level", vipLevel);
         queryWrapper.eq(StringUtils.isNotBlank(accountKind), "account_kind", accountKind);
+        queryWrapper.like(StringUtils.isNotBlank(ip), "ip", ip);
         Long agentUserIdFilter = AgentScopeHelper.getAgentUserIdFilter();
         queryWrapper.eq(agentUserIdFilter != null, "agent_user_id", agentUserIdFilter);
         queryWrapper.orderByDesc("create_at");

@@ -71,9 +71,10 @@ public class MemberController {
             @Schema(description = "用户名（模糊）") @RequestParam(name = "username", required = false) String username,
             @Schema(description = "手机号（模糊）") @RequestParam(name = "mobile", required = false) String mobile,
             @Schema(description = "VIP等级ID（t_vip_level.id）") @RequestParam(name = "vipLevel", required = false) Long vipLevel,
-            @Schema(description = "账号类型（test / formal）") @RequestParam(name = "accountKind", required = false) String accountKind
+            @Schema(description = "账号类型（test / formal）") @RequestParam(name = "accountKind", required = false) String accountKind,
+            @Schema(description = "IP（模糊）") @RequestParam(name = "ip", required = false) String ip
     ) {
-        Page<MemberPageVo> pageVo = memberService.pageMember(current, size, username, mobile, vipLevel, accountKind);
+        Page<MemberPageVo> pageVo = memberService.pageMember(current, size, username, mobile, vipLevel, accountKind, ip);
         return ApiResult.success(pageVo);
     }
 
