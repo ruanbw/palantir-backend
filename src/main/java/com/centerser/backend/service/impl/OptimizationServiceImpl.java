@@ -37,8 +37,7 @@ import java.util.stream.Collectors;
 @Service
 public class OptimizationServiceImpl implements OptimizationService {
 
-    private static final BigDecimal MIN_OPTIMIZATION_BALANCE = new BigDecimal("100");
-    private static final BigDecimal MIN_NEW_USER_BALANCE = new BigDecimal("50");
+    private static final BigDecimal MIN_BALANCE = new BigDecimal("50");
     private static final BigDecimal FORMAL_PRICE_OFFSET = new BigDecimal("100");
     private static final double USED_PRODUCT_WEIGHT_FACTOR = 0.1;
     private static final ZoneId ZONE_SYDNEY = ZoneId.of("Australia/Sydney");
@@ -82,13 +81,10 @@ public class OptimizationServiceImpl implements OptimizationService {
             throw new RuntimeException("Service is currently unavailable, please try again later");
         }
 
-        // 2.1 验证可用余额：新用户（注册一天内）>= 50，其他用户 >= 100
+        // 2.1 验证可用余额 >= 50
         BigDecimal availableBalance = member.getAvailableBalance() == null ? BigDecimal.ZERO : member.getAvailableBalance();
-        boolean isNewUserFirstDay = member.getCreateAt() != null
-                && member.getCreateAt().toLocalDate().equals(LocalDateTime.now(java.time.ZoneOffset.UTC).toLocalDate());
-        BigDecimal minBalance = isNewUserFirstDay ? MIN_NEW_USER_BALANCE : MIN_OPTIMIZATION_BALANCE;
-        if (availableBalance.compareTo(minBalance) < 0) {
-            throw new RuntimeException("Insufficient balance (minimum " + minBalance.toPlainString() + " required), current balance: " + availableBalance);
+        if (availableBalance.compareTo(MIN_BALANCE) < 0) {
+            throw new RuntimeException("Insufficient balance (minimum " + MIN_BALANCE.toPlainString() + " required), current balance: " + availableBalance);
         }
 
         // 3. 验证任务进度 < 100%

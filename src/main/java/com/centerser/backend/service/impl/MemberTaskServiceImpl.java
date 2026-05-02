@@ -79,9 +79,7 @@ public class MemberTaskServiceImpl implements MemberTaskService {
             availableBalance = BigDecimal.ZERO;
         }
 
-        boolean isNewUserFirstDay = member.getCreateAt() != null
-                && member.getCreateAt().toLocalDate().equals(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).toLocalDate());
-        BigDecimal minBalance = isNewUserFirstDay ? new BigDecimal("50") : new BigDecimal("100");
+        BigDecimal minBalance = new BigDecimal("50");
 
         boolean canOptimize = true;
         String cannotReason = null;
