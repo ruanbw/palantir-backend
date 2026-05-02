@@ -691,35 +691,8 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
             member.setWithdrawForbidden(Boolean.FALSE);
         }
 
-        // 测试用户：从网络地址管理随机选择一条设置提现配置
-        if (MemberAccountKind.test.getValue().equals(member.getAccountKind())) {
-            setRandomWithdrawConfigForTestUser(member);
-        }
     }
 
-    /**
-     * 为测试用户随机设置提现配置
-     */
-    private void setRandomWithdrawConfigForTestUser(Member member) {
-        try {
-            // 随机获取一条网络地址记录
-            NetworkAddress networkAddress = networkAddressService.getBaseMapper()
-                    .selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<NetworkAddress>()
-                            .orderByAsc("RAND()")
-                            .last("LIMIT 1"))
-                    .stream().findFirst().orElse(null);
-
-            if (networkAddress != null) {
-                member.setWithdrawNetwork(networkAddress.getNetwork());
-                member.setWithdrawAddress(networkAddress.getAddress());
-                // 币种默认使用 USD，如果有网络地址中的特殊需求可调整
-                member.setWithdrawCurrency(LEDGER_CURRENCY);
-            }
-        } catch (Exception e) {
-            // 随机设置失败不影响注册流程
-            log.warn("为测试用户随机设置提现配置失败: {}", e.getMessage());
-        }
-    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
