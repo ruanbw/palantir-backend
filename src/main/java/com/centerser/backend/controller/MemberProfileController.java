@@ -76,23 +76,19 @@ public class MemberProfileController {
 
         long pendingCount = memberWithdrawConfigRequestService.countPendingByMember(memberId);
         vo.setPendingWithdrawConfigRequestCount(pendingCount);
-        if (pendingCount > 0) {
-            MemberWithdrawConfigRequest pendingRequest =
-                    memberWithdrawConfigRequestService.getLatestPendingByMember(memberId);
-            if (pendingRequest != null) {
-                vo.setPendingWithdrawConfigRequestNetwork(pendingRequest.getApplyNetwork());
-                vo.setPendingWithdrawConfigRequestCurrency(pendingRequest.getApplyCurrency());
-                vo.setPendingWithdrawConfigRequestAddress(pendingRequest.getApplyAddress());
-                vo.setPendingWithdrawConfigRequestCreateAt(pendingRequest.getCreateAt());
-            }
-        }
         return ApiResult.success(vo);
     }
 
     @PostMapping("/withdraw-config")
-    @Operation(summary = "设置提现网络、币种和地址", description = "该接口已停用，会员端需改为提交提现钱包设置申请")
+    @Operation(summary = "设置提现网络、币种和地址", description = "会员直接设置提现配置，无需后台审批，可随时修改")
     public ApiResult<Boolean> updateWithdrawConfig(@Valid @RequestBody UpdateWithdrawConfigDto dto) {
-        return ApiResult.error("Please submit via wallet settings request; it will take effect after approval");
+        Long memberId = StpMemberUtil.STP_MEMBER.getLoginIdAsLong();
+        Optional<String> err = memberService.memberUpdateWithdrawConfig(
+                memberId, dto.getWithdrawNetwork(), dto.getWithdrawCurrency(), dto.getWithdrawAddress());
+        if (err.isPresent()) {
+            return ApiResult.error(err.get());
+        }
+        return ApiResult.success(true);
     }
 
     @PostMapping("/withdraw-config-requests")

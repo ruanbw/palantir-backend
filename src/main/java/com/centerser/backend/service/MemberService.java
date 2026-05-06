@@ -68,6 +68,13 @@ public interface MemberService extends IService<Member> {
     Optional<String> changeLoginPassword(Long memberId, String oldPassword, String newPassword);
 
     /**
+     * 会员端直接更新提现配置（无需后台审批）
+     *
+     * @return empty 表示成功，否则为错误原因文案
+     */
+    Optional<String> memberUpdateWithdrawConfig(Long memberId, String withdrawNetwork, String withdrawCurrency, String withdrawAddress);
+
+    /**
      * 后台为会员设置充值网络与充值地址
      *
      * @return empty 表示成功，否则为错误原因文案

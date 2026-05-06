@@ -501,6 +501,33 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public Optional<String> memberUpdateWithdrawConfig(Long memberId, String withdrawNetwork, String withdrawCurrency, String withdrawAddress) {
+        if (memberId == null) {
+            return Optional.of("参数无效");
+        }
+        String network = StringUtils.trimToEmpty(withdrawNetwork);
+        String currency = StringUtils.trimToEmpty(withdrawCurrency);
+        String address = StringUtils.trimToEmpty(withdrawAddress);
+        if (network.isEmpty() || currency.isEmpty() || address.isEmpty()) {
+            return Optional.of("提现网络、币种和地址不能为空");
+        }
+        if (StringUtils.containsWhitespace(address)) {
+            return Optional.of("提现地址格式不正确");
+        }
+        Member member = this.getById(memberId);
+        if (member == null) {
+            return Optional.of("会员不存在");
+        }
+        Member patch = new Member();
+        patch.setId(memberId);
+        patch.setWithdrawNetwork(StringUtils.left(network, 64));
+        patch.setWithdrawCurrency(StringUtils.left(currency, 32));
+        patch.setWithdrawAddress(StringUtils.left(address, 128));
+        return this.updateById(patch) ? Optional.empty() : Optional.of("更新失败");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public Optional<String> adminUpdateRechargeAddress(Long memberId, String rechargeNetwork,
             String rechargeAddress) {
         if (memberId == null) {
