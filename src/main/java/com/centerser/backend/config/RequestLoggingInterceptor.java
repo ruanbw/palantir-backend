@@ -21,53 +21,53 @@ import java.util.stream.Collectors;
 public class RequestLoggingInterceptor implements HandlerInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(RequestLoggingInterceptor.class);
-    
-    // 限制请求体最大长度，避免记录过大的请求
+
     private static final int MAX_BODY_LENGTH = 2048;
 
     @Override
-    public boolean preHandle(@NonNull HttpServletRequest request, 
-                            @NonNull HttpServletResponse response, 
+    public boolean preHandle(@NonNull HttpServletRequest request,
+                            @NonNull HttpServletResponse response,
                             @NonNull Object handler) {
-        
+        // 在 request attribute 中保存基本信息，afterCompletion 中使用
+        request.setAttribute("_requestStartTime", System.currentTimeMillis());
+        return true;
+    }
+
+    @Override
+    public void afterCompletion(@NonNull HttpServletRequest request,
+                                @NonNull HttpServletResponse response,
+                                @NonNull Object handler, Exception ex) {
         try {
             String method = request.getMethod();
             String uri = request.getRequestURI();
             String queryString = request.getQueryString();
-            
-            // 构建完整的请求路径
+
             String fullPath = uri;
             if (queryString != null && !queryString.isEmpty()) {
                 fullPath += "?" + queryString;
             }
-            
-            // 获取请求参数
+
             String parameters = getRequestParameters(request);
-            
-            // 获取请求体
             String body = getRequestBody(request);
-            
-            // 记录日志
-            log.info("[请求日志] Method: {}, URI: {}, Parameters: {}, Body: {}", 
-                    method, fullPath, parameters, body);
-            
+
+            // 计算耗时
+            Long startTime = (Long) request.getAttribute("_requestStartTime");
+            long duration = startTime != null ? System.currentTimeMillis() - startTime : -1;
+
+            log.info("[请求日志] Method: {}, URI: {}, Parameters: {}, Body: {}, 耗时: {}ms",
+                    method, fullPath, parameters, body, duration);
+
         } catch (Exception e) {
-            // 记录日志时出错不应该影响请求处理
             log.warn("记录请求日志时发生错误", e);
         }
-        
-        return true;
     }
-    
-    /**
-     * 获取请求参数
-     */
+
     private String getRequestParameters(HttpServletRequest request) {
         Map<String, String[]> parameterMap = request.getParameterMap();
         if (parameterMap.isEmpty()) {
             return "{}";
         }
-        
+
         return parameterMap.entrySet().stream()
                 .map(entry -> {
                     String key = entry.getKey();
@@ -77,48 +77,39 @@ public class RequestLoggingInterceptor implements HandlerInterceptor {
                 })
                 .collect(Collectors.joining(", ", "{", "}"));
     }
-    
-    /**
-     * 获取请求体
-     */
+
     private String getRequestBody(HttpServletRequest request) {
-        // 只处理有请求体的方法
         String method = request.getMethod();
         if (!"POST".equals(method) && !"PUT".equals(method) && !"PATCH".equals(method)) {
             return "";
         }
-        
-        // 只处理 JSON 或表单数据
+
         String contentType = request.getContentType();
-        if (contentType == null || 
-            (!contentType.contains("application/json") && 
+        if (contentType == null ||
+            (!contentType.contains("application/json") &&
              !contentType.contains("application/x-www-form-urlencoded") &&
              !contentType.contains("multipart/form-data"))) {
             return "";
         }
-        
-        // 如果是文件上传，不记录请求体
-        if (contentType != null && contentType.contains("multipart/form-data")) {
+
+        if (contentType.contains("multipart/form-data")) {
             return "[文件上传请求]";
         }
-        
-        // 从 ContentCachingRequestWrapper 读取请求体
-        if (request instanceof ContentCachingRequestWrapper) {
-            ContentCachingRequestWrapper wrappedRequest = (ContentCachingRequestWrapper) request;
-            byte[] contentAsByteArray = wrappedRequest.getContentAsByteArray();
-            
-            if (contentAsByteArray.length > 0) {
-                String body = new String(contentAsByteArray, StandardCharsets.UTF_8);
-                
-                // 限制请求体长度
+
+        if (request instanceof ContentCachingRequestWrapper wrappedRequest) {
+            byte[] content = wrappedRequest.getContentAsByteArray();
+
+            if (content.length > 0) {
+                String body = new String(content, StandardCharsets.UTF_8);
+
                 if (body.length() > MAX_BODY_LENGTH) {
                     return body.substring(0, MAX_BODY_LENGTH) + "... [已截断]";
                 }
-                
+
                 return body;
             }
         }
-        
-        return "";
+
+        return "[请求体未被读取]";
     }
 }
