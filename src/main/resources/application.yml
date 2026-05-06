@@ -1,6 +1,8 @@
 server:
   port: 18000
 spring:
+  profiles:
+    active: prod   # 默认激活 dev 环境
   # json 转换
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
