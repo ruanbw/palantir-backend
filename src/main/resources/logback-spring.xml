@@ -65,7 +65,8 @@
     <springProfile name="prod">
         <include resource="org/springframework/boot/logging/logback/console-appender.xml" />
         <root level="INFO">
-            <appender-ref ref="ASYNC_FILE"/> <!-- 生产环境下，仅打印日志到文件中 -->
+            <appender-ref ref="CONSOLE"/> <!-- 输出控制台日志 -->
+            <appender-ref ref="ASYNC_FILE"/> <!-- 打印日志到文件中 -->
         </root>
     </springProfile>
 
