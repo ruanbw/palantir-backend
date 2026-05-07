@@ -1,6 +1,5 @@
 package com.centerser.backend.controller;
 
-import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.Page;
 import com.centerser.backend.entity.optimization.vo.OptimizationRecordVo;
@@ -32,7 +31,6 @@ public class MemberAccountChangeController {
 
     @GetMapping
     @Operation(summary = "会员账变分页", description = "分页查询指定会员的账变记录（基于优化记录）")
-    @OperationLogAnnotation(module = "会员账变", type = "QUERY", description = "分页查询会员账变记录")
     public ApiResult<Page<OptimizationRecordVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

@@ -48,7 +48,6 @@ public class ProductController {
 
     @GetMapping("/{id}")
     @Operation(summary = "获取商品详情", description = "根据ID获取商品详情")
-    @OperationLogAnnotation(module = "商品管理", type = "QUERY", description = "根据ID获取商品详情")
     public ApiResult<ProductDetailVo> getById(
             @Schema(description = "商品ID", example = "1") @PathVariable("id") Long id) {
         Product entity = productService.getById(id);
@@ -60,7 +59,6 @@ public class ProductController {
 
     @GetMapping
     @Operation(summary = "分页查询商品列表", description = "分页查询商品列表（支持按商品名/备注模糊筛选）")
-    @OperationLogAnnotation(module = "商品管理", type = "QUERY", description = "分页查询商品列表")
     public ApiResult<Page<ProductPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
@@ -73,7 +71,6 @@ public class ProductController {
     @SaIgnore
     @GetMapping("/all")
     @Operation(summary = "获取所有商品", description = "获取所有商品列表（不分页）")
-    @OperationLogAnnotation(module = "商品管理", type = "QUERY", description = "获取所有商品列表")
     public ApiResult<List<ProductPageVo>> listAll() {
         List<ProductPageVo> list = productService.listAllProducts();
         return ApiResult.success(list);

@@ -43,7 +43,6 @@ public class MemberRechargeAddressChangeRequestController {
 
     @GetMapping
     @Operation(summary = "充值地址变更申请分页", description = "支持会员ID、用户/联系方式关键词、归属代理模糊、申请网络、申请时间范围筛选")
-    @OperationLogAnnotation(module = "充值地址变更申请", type = "QUERY", description = "分页查询充值地址变更申请")
     public ApiResult<Page<MemberRechargeAddressChangeRequestPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

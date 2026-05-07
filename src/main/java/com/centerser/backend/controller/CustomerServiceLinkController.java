@@ -49,7 +49,6 @@ public class CustomerServiceLinkController {
 
     @GetMapping("/{id}")
     @Operation(summary = "获取客服链接详情", description = "根据ID获取客服链接详情")
-    @OperationLogAnnotation(module = "客服链接管理", type = "QUERY", description = "根据ID获取客服链接详情")
     public ApiResult<CustomerServiceLinkDetailVo> getById(
             @Schema(description = "主键ID", example = "1") @PathVariable("id") Long id) {
         CustomerServiceLink entity = customerServiceLinkService.getById(id);
@@ -61,7 +60,6 @@ public class CustomerServiceLinkController {
 
     @GetMapping
     @Operation(summary = "分页查询客服链接列表", description = "分页查询（支持按类型精确、链接地址模糊筛选）")
-    @OperationLogAnnotation(module = "客服链接管理", type = "QUERY", description = "分页查询客服链接列表")
     public ApiResult<Page<CustomerServiceLinkPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

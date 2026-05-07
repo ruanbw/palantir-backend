@@ -39,7 +39,6 @@ public class MemberWithdrawConfigRequestController {
 
     @GetMapping
     @Operation(summary = "提现钱包设置申请分页", description = "支持会员ID、用户名/手机号、归属代理、网络、币种、状态、申请时间范围筛选")
-    @OperationLogAnnotation(module = "提现钱包设置申请", type = "QUERY", description = "分页查询提现钱包设置申请")
     public ApiResult<Page<MemberWithdrawConfigRequestPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

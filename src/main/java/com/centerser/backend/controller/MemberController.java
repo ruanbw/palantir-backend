@@ -64,7 +64,6 @@ public class MemberController {
 
     @GetMapping
     @Operation(summary = "会员分页列表", description = "分页查询会员列表")
-    @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "分页查询会员列表")
     public ApiResult<Page<MemberPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
@@ -80,7 +79,6 @@ public class MemberController {
 
     @GetMapping("/{id}")
     @Operation(summary = "会员详情", description = "根据ID查询会员详情")
-    @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "根据ID查询会员详情")
     public ApiResult<MemberDetailVo> getById(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
         Member member = memberService.getAccessibleById(id);
@@ -371,7 +369,6 @@ public class MemberController {
 
     @GetMapping("/{id}/relations")
     @Operation(summary = "查询上下级关系", description = "查询指定会员的上下级关系列表，包含上级、自己和下级")
-    @OperationLogAnnotation(module = "会员管理", type = "QUERY", description = "查询会员上下级关系")
     public ApiResult<List<MemberRelationVo>> getMemberRelations(
             @Schema(description = "会员ID", example = "1") @PathVariable("id") Long id) {
         Member member = memberService.getAccessibleById(id);

@@ -1,6 +1,5 @@
 package com.centerser.backend.controller;
 
-import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.config.satoken.StpMemberUtil;
 import com.centerser.backend.converter.MemberRechargeConverter;
 import com.centerser.backend.entity.common.ApiResult;
@@ -43,7 +42,6 @@ public class MemberRechargeController {
 
     @GetMapping
     @Operation(summary = "充值记录分页", description = "支持会员ID、用户/联系方式关键词、归属代理、充值类型、充值时间范围、金额范围筛选")
-    @OperationLogAnnotation(module = "充值记录", type = "QUERY", description = "分页查询充值记录")
     public ApiResult<Page<MemberRechargePageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
@@ -65,7 +63,6 @@ public class MemberRechargeController {
 
     @GetMapping("/me")
     @Operation(summary = "当前会员充值记录分页", description = "仅查询当前登录会员自己的充值记录")
-    @OperationLogAnnotation(module = "充值记录", type = "QUERY", description = "分页查询当前会员充值记录")
     public ApiResult<Page<MemberRechargePageVo>> myPage(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
@@ -84,7 +81,6 @@ public class MemberRechargeController {
 
     @GetMapping("/{id}")
     @Operation(summary = "充值记录详情", description = "根据记录ID查询详情")
-    @OperationLogAnnotation(module = "充值记录", type = "QUERY", description = "查询充值记录详情")
     public ApiResult<MemberRechargeDetailVo> getById(
             @Schema(description = "充值记录ID", example = "1") @PathVariable("id") Long id) {
         MemberRecharge entity = memberRechargeService.getById(id);

@@ -35,7 +35,6 @@ public class MemberPendingStatsController {
 
     @GetMapping
     @Operation(summary = "会员待办数量", description = "返回待审核提现记录数、后台未填写网络与地址的充值地址变更申请数")
-    @OperationLogAnnotation(module = "会员待办统计", type = "QUERY", description = "查询会员待办数量")
     public ApiResult<MemberPendingStatsVo> getPendingCounts() {
         long pendingWithdrawals = memberWithdrawalService.countPending();
         long pendingRechargeFill = rechargeAddressChangeRequestService.countAdminNetworkAndAddressBlank();

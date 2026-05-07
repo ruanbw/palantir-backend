@@ -53,7 +53,6 @@ public class DictValueController {
 
     @GetMapping("/options")
     @Operation(summary = "按字典编码获取选项列表", description = "根据 dictCode 查询字典项，返回下拉选项（label/value）")
-    @OperationLogAnnotation(module = "字典项管理", type = "QUERY", description = "根据 dictCode 查询字典项，返回下拉选项（label/value）")
     public ApiResult<List<DictOptionVo>> options(
             @Schema(description = "字典编码", example = "config_type", requiredMode = Schema.RequiredMode.REQUIRED)
             @RequestParam("dictCode") String dictCode) {
@@ -63,7 +62,6 @@ public class DictValueController {
 
     @GetMapping("/{id}")
     @Operation(summary = "获取字典项详情", description = "根据ID获取字典项详情")
-    @OperationLogAnnotation(module = "字典项管理", type = "QUERY", description = "根据ID获取字典项详情")
     public ApiResult<DictValueDetailVo> getById(
             @Schema(description = "字典项ID", example = "1") @PathVariable("id") Long id) {
         DictValue entity = dictValueService.getById(id);
@@ -75,7 +73,6 @@ public class DictValueController {
 
     @GetMapping
     @Operation(summary = "分页查询字典项列表", description = "分页查询字典项列表，支持 dictId、dictCode 等筛选")
-    @OperationLogAnnotation(module = "字典项管理", type = "QUERY", description = "分页查询字典项列表，支持 dictId、dictCode 等筛选")
     public ApiResult<Page<DictValuePageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

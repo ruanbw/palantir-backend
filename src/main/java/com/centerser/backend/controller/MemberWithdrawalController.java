@@ -47,7 +47,6 @@ public class MemberWithdrawalController {
 
     @GetMapping
     @Operation(summary = "提现记录分页", description = "支持按记录ID、用户名、手机号、钱包地址、状态、提现时间范围筛选")
-    @OperationLogAnnotation(module = "提现记录", type = "QUERY", description = "分页查询提现记录")
     public ApiResult<Page<MemberWithdrawalPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
@@ -71,7 +70,6 @@ public class MemberWithdrawalController {
 
     @GetMapping("/me")
     @Operation(summary = "当前会员提现记录分页", description = "仅查询当前登录会员自己的提现记录")
-    @OperationLogAnnotation(module = "提现记录", type = "QUERY", description = "分页查询当前会员提现记录")
     public ApiResult<Page<MemberWithdrawalPageVo>> myPage(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
@@ -88,7 +86,6 @@ public class MemberWithdrawalController {
 
     @GetMapping("/{id}")
     @Operation(summary = "提现记录详情", description = "根据记录ID查询详情")
-    @OperationLogAnnotation(module = "提现记录", type = "QUERY", description = "查询提现记录详情")
     public ApiResult<MemberWithdrawalDetailVo> getById(
             @Schema(description = "提现记录ID", example = "1") @PathVariable("id") Long id) {
         MemberWithdrawal entity = memberWithdrawalService.getById(id);

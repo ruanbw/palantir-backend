@@ -50,7 +50,6 @@ public class DictController {
 
     @GetMapping("/{id}")
     @Operation(summary = "获取字典类型详情", description = "根据ID获取字典类型详情")
-    @OperationLogAnnotation(module = "字典类型管理", type = "QUERY", description = "根据ID获取字典类型详情")
     public ApiResult<DictDetailVo> getById(
             @Schema(description = "字典类型ID", example = "1") @PathVariable("id") Long id) {
         Dict dict = dictService.getById(id);
@@ -62,7 +61,6 @@ public class DictController {
 
     @GetMapping
     @Operation(summary = "分页查询字典类型列表", description = "分页查询字典类型列表")
-    @OperationLogAnnotation(module = "字典类型管理", type = "QUERY", description = "分页查询字典类型列表")
     public ApiResult<Page<DictPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

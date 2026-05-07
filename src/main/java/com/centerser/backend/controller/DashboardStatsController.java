@@ -1,6 +1,5 @@
 package com.centerser.backend.controller;
 
-import com.centerser.backend.annotation.OperationLogAnnotation;
 import com.centerser.backend.entity.common.ApiResult;
 import com.centerser.backend.entity.common.DashboardStatsVo;
 import com.centerser.backend.entity.user.User;
@@ -29,7 +28,6 @@ public class DashboardStatsController {
 
     @GetMapping
     @Operation(summary = "后台首页统计信息", description = "按服务器时区自然日统计（formal 账号）")
-    @OperationLogAnnotation(module = "后台首页统计", type = "QUERY", description = "查询后台首页统计信息")
     public ApiResult<DashboardStatsVo> getTodayStats() {
         User currentUser = AgentScopeHelper.getCurrentUser();
         if (currentUser != null && currentUser.getType() == UserType.agent) {

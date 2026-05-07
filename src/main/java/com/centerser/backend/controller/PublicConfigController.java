@@ -34,7 +34,6 @@ public class PublicConfigController {
     @SaIgnore
     @GetMapping
     @Operation(summary = "获取公共配置", description = "从 MySQL 读取公共配置，无数据时返回空对象（无需登录）")
-    @OperationLogAnnotation(module = "公共配置", type = "QUERY", description = "从 MySQL 获取公共配置")
     public ApiResult<PublicConfig> get() {
         return ApiResult.success(publicConfigService.get());
     }

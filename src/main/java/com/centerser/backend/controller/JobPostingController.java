@@ -47,7 +47,6 @@ public class JobPostingController {
 
     @GetMapping("/{id}")
     @Operation(summary = "岗位详情", description = "根据ID获取岗位详情")
-    @OperationLogAnnotation(module = "岗位管理", type = "QUERY", description = "岗位详情")
     public ApiResult<JobPostingDetailVo> getById(
             @Schema(description = "岗位ID", example = "1") @PathVariable("id") Long id) {
         JobPosting entity = jobPostingService.getById(id);
@@ -59,7 +58,6 @@ public class JobPostingController {
 
     @GetMapping
     @Operation(summary = "分页查询岗位", description = "支持按标题筛选")
-    @OperationLogAnnotation(module = "岗位管理", type = "QUERY", description = "分页查询岗位")
     public ApiResult<Page<JobPostingPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

@@ -45,7 +45,6 @@ public class NetworkAddressController {
 
     @GetMapping("/{id}")
     @Operation(summary = "获取网络地址详情", description = "根据ID获取网络地址详情")
-    @OperationLogAnnotation(module = "网络地址管理", type = "QUERY", description = "根据ID获取网络地址详情")
     public ApiResult<NetworkAddressDetailVo> getById(
             @Schema(description = "主键ID", example = "1") @PathVariable("id") Long id) {
         NetworkAddress entity = networkAddressService.getById(id);
@@ -57,7 +56,6 @@ public class NetworkAddressController {
 
     @GetMapping
     @Operation(summary = "分页查询网络地址列表", description = "分页查询（支持按 network/address 模糊筛选）")
-    @OperationLogAnnotation(module = "网络地址管理", type = "QUERY", description = "分页查询网络地址列表")
     public ApiResult<Page<NetworkAddressPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,

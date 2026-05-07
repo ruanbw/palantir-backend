@@ -40,7 +40,6 @@ public class AnnouncementController {
 
     @GetMapping("/{id}")
     @Operation(summary = "获取公告详情")
-    @OperationLogAnnotation(module = "公告管理", type = "QUERY", description = "获取公告详情")
     public ApiResult<AnnouncementDetailVo> getById(
             @Schema(description = "公告ID", example = "1") @PathVariable("id") Long id) {
         Announcement announcement = announcementService.getById(id);
@@ -52,7 +51,6 @@ public class AnnouncementController {
 
     @GetMapping
     @Operation(summary = "分页查询公告列表")
-    @OperationLogAnnotation(module = "公告管理", type = "QUERY", description = "分页查询公告列表")
     public ApiResult<Page<AnnouncementPageVo>> page(
             @Schema(description = "当前页", example = "1") @RequestParam(name = "current", defaultValue = "1") Long current,
             @Schema(description = "每页条数", example = "10") @RequestParam(name = "size", defaultValue = "10") Long size,
