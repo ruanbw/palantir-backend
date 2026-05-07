@@ -12,6 +12,7 @@ import com.centerser.backend.entity.member_withdraw_config_request.MemberWithdra
 import com.centerser.backend.entity.member_withdraw_config_request.dto.ApplyMemberWithdrawConfigRequestDto;
 import com.centerser.backend.entity.member.vo.MemberDetailVo;
 import com.centerser.backend.mapper.OptimizationRecordMapper;
+import com.centerser.backend.service.LoginLogService;
 import com.centerser.backend.service.MemberRechargeAddressChangeRequestService;
 import com.centerser.backend.service.MemberService;
 import com.centerser.backend.service.MemberWithdrawConfigRequestService;
@@ -23,6 +24,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.centerser.backend.utils.IPUtil;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -39,16 +43,19 @@ import java.util.Optional;
 public class MemberProfileController {
 
     private final MemberService memberService;
+    private final LoginLogService loginLogService;
     private final MemberRechargeAddressChangeRequestService rechargeAddressChangeRequestService;
     private final MemberWithdrawConfigRequestService memberWithdrawConfigRequestService;
     private final OptimizationRecordMapper optimizationRecordMapper;
 
     public MemberProfileController(
             MemberService memberService,
+            LoginLogService loginLogService,
             MemberRechargeAddressChangeRequestService rechargeAddressChangeRequestService,
             MemberWithdrawConfigRequestService memberWithdrawConfigRequestService,
             OptimizationRecordMapper optimizationRecordMapper) {
         this.memberService = memberService;
+        this.loginLogService = loginLogService;
         this.rechargeAddressChangeRequestService = rechargeAddressChangeRequestService;
         this.memberWithdrawConfigRequestService = memberWithdrawConfigRequestService;
         this.optimizationRecordMapper = optimizationRecordMapper;
@@ -113,6 +120,16 @@ public class MemberProfileController {
             return ApiResult.error(err.get());
         }
         return ApiResult.success("Withdrawal request submitted", true);
+    }
+
+    @PostMapping("/heartbeat")
+    @Operation(summary = "更新最后登录时间", description = "会员调用后刷新最后登录时间和IP，并记录登录日志")
+    public ApiResult<Boolean> heartbeat(HttpServletRequest request) {
+        Long memberId = StpMemberUtil.STP_MEMBER.getLoginIdAsLong();
+        String clientIp = IPUtil.getClientIp(request);
+        memberService.recordLogin(memberId, clientIp);
+        loginLogService.recordLogin(memberId, clientIp, request.getHeader("User-Agent"));
+        return ApiResult.success(true);
     }
 
     @PostMapping("/recharge-address-change-requests")
