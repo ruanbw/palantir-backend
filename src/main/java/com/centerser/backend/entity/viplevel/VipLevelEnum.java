@@ -18,8 +18,8 @@ public enum VipLevelEnum {
 
     VIP1(1L, "V1", "普通会员", "lv1"),
     VIP2(2L, "V2", "白银会员", "lv2"),
-    VIP3(3L, "V3", "黄金会员", "lv3"),
-    VIP4(4L, "V4", "钻石会员", "lv4");
+    VIP3(3L, "V3", "白金会员", "lv3"),
+    VIP4(4L, "V4", "皇冠会员", "lv4");
 
     /**
      * VIP等级ID（与数据库中历史t_vip_level.id保持一致）
