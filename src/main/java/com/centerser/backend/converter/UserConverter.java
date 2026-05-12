@@ -39,6 +39,8 @@ public interface UserConverter {
     @Mapping(target = "createAt", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "password", ignore = true)
+    @Mapping(target = "type", ignore = true)
+    @Mapping(target = "permissionCodes", ignore = true)
     User toUser(UpdateProfileDto dto);
 
     UserInfoVo toUserInfoVo(User user);
