@@ -6,6 +6,7 @@ import com.centerser.backend.entity.optimization.OptimizationStatusEnum;
 import com.centerser.backend.mapper.OptimizationRecordMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.centerser.backend.converter.MemberConverter;
 import com.centerser.backend.entity.common.Page;
@@ -187,13 +188,14 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
         if (memberId == null) {
             return;
         }
-        Member patch = new Member();
-        patch.setId(memberId);
-        patch.setLastLoginAt(LocalDateTime.now());
+        UpdateWrapper<Member> uw = new UpdateWrapper<>();
+        uw.eq("id", memberId);
+        uw.set("last_login_at", LocalDateTime.now());
         if (StringUtils.isNotBlank(clientIp)) {
-            patch.setIp(StringUtils.left(clientIp, 64));
+            uw.set("ip", StringUtils.left(clientIp, 64));
         }
-        this.updateById(patch);
+        uw.setSql("update_at = update_at");
+        this.update(uw);
     }
 
     @Override
