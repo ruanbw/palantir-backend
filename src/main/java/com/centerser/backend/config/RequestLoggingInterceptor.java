@@ -9,7 +9,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -97,10 +99,10 @@ public class RequestLoggingInterceptor implements HandlerInterceptor {
         }
 
         if (request instanceof ContentCachingRequestWrapper wrappedRequest) {
-            byte[] content = wrappedRequest.getContentAsByteArray();
+            byte[] content = getCachedOrUnreadBody(wrappedRequest);
 
             if (content.length > 0) {
-                String body = new String(content, StandardCharsets.UTF_8);
+                String body = new String(content, getRequestCharset(wrappedRequest));
 
                 if (body.length() > MAX_BODY_LENGTH) {
                     return body.substring(0, MAX_BODY_LENGTH) + "... [已截断]";
@@ -111,5 +113,34 @@ public class RequestLoggingInterceptor implements HandlerInterceptor {
         }
 
         return "[请求体未被读取]";
+    }
+
+    private byte[] getCachedOrUnreadBody(ContentCachingRequestWrapper request) {
+        byte[] content = request.getContentAsByteArray();
+        if (content.length > 0) {
+            return content;
+        }
+
+        try {
+            byte[] unreadContent = request.getInputStream().readAllBytes();
+            byte[] cachedContent = request.getContentAsByteArray();
+            return cachedContent.length > 0 ? cachedContent : unreadContent;
+        } catch (IOException | IllegalStateException e) {
+            log.warn("读取请求体时发生错误", e);
+            return new byte[0];
+        }
+    }
+
+    private Charset getRequestCharset(HttpServletRequest request) {
+        String encoding = request.getCharacterEncoding();
+        if (encoding == null || encoding.isBlank()) {
+            return StandardCharsets.UTF_8;
+        }
+
+        try {
+            return Charset.forName(encoding);
+        } catch (Exception e) {
+            return StandardCharsets.UTF_8;
+        }
     }
 }
