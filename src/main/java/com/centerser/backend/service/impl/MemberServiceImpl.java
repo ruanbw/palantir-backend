@@ -425,6 +425,7 @@ public class MemberServiceImpl extends ServiceImpl<MemberMapper, Member> impleme
              existing.setWithdrawAddress(dto.getWithdrawAddress().trim());
          }
 
+        existing.setUpdateAt(LocalDateTime.now());
         return this.updateById(existing);
     }
 
