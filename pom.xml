@@ -3,13 +3,13 @@
     xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.centerser</groupId>
+    <groupId>com.palantir</groupId>
     <artifactId>backend</artifactId>
     <version>1.0.0</version>
 
     <packaging>jar</packaging>
 
-    <name>centerser-backend</name>
+    <name>palantir-backend</name>
     <url>https://rbw.com</url>
     <description>XX系统后端</description>
 
@@ -195,7 +195,7 @@
                     </execution>
                 </executions>
                 <configuration>
-                    <mainClass>com.centerser.backend.CenterserApplication</mainClass>
+                    <mainClass>com.palantir.backend.PalantirApplication</mainClass>
                 </configuration>
             </plugin>
         </plugins>

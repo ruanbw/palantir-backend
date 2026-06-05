@@ -1,0 +1,45 @@
+package com.palantir.backend.service;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.palantir.backend.entity.common.Page;
+import com.palantir.backend.entity.job_posting.JobPosting;
+import com.palantir.backend.entity.job_posting.vo.JobPostingPageVo;
+import com.palantir.backend.entity.job_posting.vo.JobPostingPublicDetailVo;
+import com.palantir.backend.entity.job_posting.vo.JobPostingPublicListVo;
+
+import java.util.List;
+
+/**
+ * 岗位服务
+ */
+public interface JobPostingService extends IService<JobPosting> {
+
+    /**
+     * 创建岗位
+     *
+     * @param entity 实体
+     * @return 创建成功后的实体，失败返回 null
+     */
+    JobPosting createJobPosting(JobPosting entity);
+
+    /**
+     * 管理端分页
+     */
+    Page<JobPostingPageVo> pageJobPostings(
+            Long current,
+            Long size,
+            String title);
+
+    /**
+     * 官网：岗位列表（按创建时间降序）
+     */
+    List<JobPostingPublicListVo> listPublishedPublic();
+
+    /**
+     * 官网：岗位详情
+     *
+     * @param id 岗位ID
+     * @return 岗位详情
+     */
+    JobPostingPublicDetailVo getPublishedPublicDetail(Long id);
+}

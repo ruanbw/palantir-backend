@@ -8,7 +8,7 @@ spring:
     default-property-inclusion: non_null
   # MySQL数据源
   datasource:
-    url: jdbc:mysql://localhost:3306/centerser_backend?useUnicode=true&characterEncoding=utf-8&serverTimezone=UTC
+    url: jdbc:mysql://localhost:3306/palantir_backend?useUnicode=true&characterEncoding=utf-8&serverTimezone=UTC
     username: link1
     password: 123456
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -38,7 +38,7 @@ application-config:
 ############## mybatis plus ##############
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
-  type-aliases-package: com.centerser.backend.entity
+  type-aliases-package: com.palantir.backend.entity
   global-config:
     db-config:
       id-type: auto
